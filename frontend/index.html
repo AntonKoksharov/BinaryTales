@@ -8,9 +8,11 @@
 </head>
 <body>
   <div class="app-container">
-    
+    <!-- Затемнение фона при открытом меню на телефоне -->
+    <div class="sidebar-overlay" id="sidebar-overlay"></div>
+
     <!-- ЛЕВОЕ МЕНЮ -->
-    <aside class="sidebar">
+    <aside class="sidebar" id="sidebar">
       <div class="user-profile">
         <div class="avatar"></div>
         <span>alex01@gmail.com</span>
@@ -39,11 +41,26 @@
     <main class="main-content">
       <!-- Верхняя панель -->
       <header class="topbar">
+        <!-- Кнопка для мобилок -->
+        <button class="burger-menu" id="burger-btn">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+
         <h2 id="greeting">Привет, Александр!</h2>
         <div class="topbar-controls">
-          <button class="btn-date">Август 2026</button>
-          <button class="btn-icon"></button>
-          <button class="btn-search">Поиск</button>
+          <button class="btn-date">
+            Август 2026
+            <img src="/img/arrow-calendar.svg" alt="Открыть" width="15">
+          </button>
+          <button class="btn-icon">
+            <img src="/img/bell.svg" alt="Уведомления" width="14">
+          </button>
+          <button class="btn-search">
+            <img src="/img/search.svg" alt="Поиск" width="20">
+            Поиск
+          </button>
         </div>
       </header>
 
@@ -55,22 +72,27 @@
           <section class="stats-grid">
             <div class="stat-card">
               <p class="stat-title">Общий баланс</p>
-              <p class="stat-value">125 450 ₽</p>
+              <p class="stat-value" id="stat-balance">125 450 ₽</p> <!-- ВОТ ТУТ ID -->
             </div>
             <div class="stat-card">
               <p class="stat-title">Доходы</p>
-              <p class="stat-value income">45 200 ₽</p>
+              <p class="stat-value income">
+                <img src="/img/income-arrow.svg" alt="Доходы" width="17">
+                <span id="stat-income">45 200 ₽</span> <!-- ВОТ ТУТ ID -->
+              </p>
             </div>
             <div class="stat-card">
               <p class="stat-title">Обязательные расходы</p>
-              <p class="stat-value expense">38 400 ₽</p>
+              <p class="stat-value expense">
+                <img src="/img/expenses.svg" alt="Расходы" width="10">
+                <span id="stat-expense">38 400 ₽</span> <!-- ВОТ ТУТ ID -->
+              </p>
             </div>
             <div class="stat-card">
               <p class="stat-title">Сэкономлено</p>
-              <p class="stat-value">12 150 ₽</p>
+              <p class="stat-value" id="stat-saved">12 150 ₽</p> <!-- ВОТ ТУТ ID -->
             </div>
           </section>
-
           <!-- Сетка для графиков (пока заглушки) -->
           <section class="dashboard-grid">
             <div class="card"><p>Здесь будет график расходов</p></div>
@@ -80,6 +102,28 @@
         </div>
       </div>
     </main>
+  </div>
+
+    <!-- МОДАЛЬНОЕ ОКНО ВХОДА -->
+  <div class="auth-modal" id="auth-modal" style="display: none;">
+    <div class="auth-box">
+      <h2>Вход в ФинСмарт</h2>
+      <p>Введите данные для доступа к вашему профилю</p>
+      
+      <form id="login-form">
+        <div class="input-group">
+          <label>Логин (username)</label>
+          <input type="text" id="username" required placeholder="testuser">
+        </div>
+        <div class="input-group">
+          <label>Пароль</label>
+          <input type="password" id="password" required placeholder="••••••••">
+        </div>
+        
+        <button type="submit" class="btn-submit" id="login-btn">Войти</button>
+        <p class="error-msg" id="login-error"></p>
+      </form>
+    </div>
   </div>
 
   <script type="module" src="/src/main.js"></script>

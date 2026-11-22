@@ -1,0 +1,37 @@
+const API_URL = 'http://127.0.0.1:8000/api/v1';
+
+// Функция для получения сводки (карточки сверху)
+export async function loadDashboardStats() {
+  const token = localStorage.getItem('access_token');
+  if (!token) return null;
+
+  try {
+    const response = await fetch(`${API_URL}/transactions/summary`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!response.ok) throw new Error('Ошибка загрузки');
+    return await response.json();
+  } catch (error) {
+    console.error('Не удалось загрузить сводку:', error);
+    return null;
+  }
+}
+
+// Функция для входа
+export async function loginUser(username, password) {
+  const response = await fetch(`${API_URL}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password })
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.detail || 'Ошибка входа');
+  }
+
+  // Сохраняем токен
+  localStorage.setItem('access_token', data.access_token);
+  return data.user;
+}

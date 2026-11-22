@@ -13,6 +13,35 @@ body {
   overflow: hidden; 
 }
 
+/* --- Стили для бургер-кнопки (по умолчанию скрыта на ПК) --- */
+.burger-menu {
+  display: none;
+  flex-direction: column;
+  gap: 5px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  margin-right: 15px;
+}
+
+.burger-menu span {
+  display: block;
+  width: 25px;
+  height: 3px;
+  background-color: #333;
+  border-radius: 3px;
+  transition: 0.3s;
+}
+
+/* Оверлей (затемнение) скрыт по умолчанию */
+.sidebar-overlay {
+  display: none;
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.5);
+  z-index: 999;
+}
+
 /* --- Сетка приложения --- */
 .app-container {
   display: flex;
@@ -69,6 +98,8 @@ body {
 .menu-item:hover { 
   color: white; 
   background: #323a43; 
+  border-radius: 7px;
+  margin-right: 10px;
 }
 
 .menu-item.active {
@@ -120,6 +151,17 @@ body {
   border-radius: 8px; cursor: pointer; font-size: 14px;
 }
 
+.topbar-controls button {
+  display: flex;
+  align-items: center;
+  gap: 8px; /* Расстояние между текстом и картинкой */
+}
+
+.topbar-controls img {
+  display: block;
+  opacity: 0.7; /* Делаем иконку чуть темнее, как на макете */
+}
+
 /* --- Карточки статистики --- */
 .stats-grid {
   display: grid;
@@ -135,10 +177,39 @@ body {
   box-shadow: 0 2px 5px rgba(0,0,0,0.02);
 }
 
-.stat-title { font-size: 13px; color: #000000; margin-bottom: 10px; }
-.stat-value { font-size: 24px; font-weight: bold; color: #000000; }
-.stat-value.income { color: #11C438; } /* Зеленый */
-.stat-value.expense { color: #194E9F; } /* Синий */
+.stat-value.expense {
+  display: block;
+}
+
+.stat-value.income img {
+  display: block;
+}
+
+.stat-title { 
+  font-size: 13px; 
+  color: #000000; 
+  margin-bottom: 10px; 
+}
+
+.stat-value { 
+  font-size: 24px; 
+  font-weight: bold; 
+  color: #000000; 
+}
+
+.stat-value.income { 
+  color: #11C438; 
+  display: flex;
+  align-items: center;
+  gap: 5px; /* Отступ между стрелкой и цифрой */
+}/* Зеленый */
+
+.stat-value.expense { 
+  color: #194E9F;
+  display: flex;
+  align-items: center;
+  gap: 5px; /* Отступ между стрелкой и цифрой */ 
+} /* Синий */
 
 /* --- Сетка для контента --- */
 .dashboard-grid {
@@ -152,4 +223,176 @@ body {
   min-height: 250px; /* Чтобы было видно сетку */
   box-shadow: 0 2px 5px rgba(0,0,0,0.02);
   color: #000000;
+}
+
+/* --- Стили для бургер-кнопки (по умолчанию скрыта на ПК) --- */
+.burger-menu {
+  display: none;
+  flex-direction: column;
+  gap: 5px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  margin-right: 15px;
+}
+
+.burger-menu span {
+  display: block;
+  width: 25px;
+  height: 3px;
+  background-color: #333;
+  border-radius: 3px;
+  transition: 0.3s;
+}
+
+/* Оверлей (затемнение) скрыт по умолчанию */
+.sidebar-overlay {
+  display: none;
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.5);
+  z-index: 999;
+}
+
+
+/* =========================================
+   АДАПТИВНОСТЬ ДЛЯ ТЕЛЕФОНОВ И ПЛАНШЕТОВ
+   ========================================= */
+@media (max-width: 1024px) {
+  /* Карточки статистики в 2 колонки вместо 4 */
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  
+  /* Сетка графиков в 1 колонку */
+  .dashboard-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 768px) {
+  /* Шапка переносится, если не влезает */
+  .topbar {
+    flex-wrap: wrap;
+    gap: 15px;
+  }
+  
+  .topbar-controls {
+    flex-wrap: wrap;
+  }
+
+  /* Показываем бургер */
+  .burger-menu {
+    display: flex;
+  }
+
+   /* Прячем сайдбар за левый край экрана */
+  .sidebar {
+    position: fixed;
+    top: 0;
+    left: -100%; /* Сдвинут влево за экран */
+    height: 100vh;
+    z-index: 1000;
+    transition: 0.3s ease-in-out;
+    box-shadow: 5px 0 15px rgba(0,0,0,0.1);
+  }
+
+  /* Класс, который мы добавим через JS, чтобы выдвинуть меню */
+  .sidebar.active {
+    left: 0 !important;
+  }
+
+  /* Показываем оверлей, когда меню открыто */
+  .sidebar-overlay.active {
+    display: block;
+  }
+
+  /* Карточки на телефоне в 1 колонку */
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+  
+  .main-content {
+    padding: 15px;
+  }
+}
+
+/* --- Модальное окно входа --- */
+.auth-modal {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 2000;
+}
+
+.auth-box {
+  background: white;
+  padding: 40px;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 400px;
+  box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+}
+
+.auth-box h2 {
+  margin-bottom: 5px;
+  color: #1a1a1a;
+}
+
+.auth-box p {
+  color: #666;
+  margin-bottom: 20px;
+  font-size: 14px;
+}
+
+.input-group {
+  margin-bottom: 15px;
+}
+
+.input-group label {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 14px;
+  color: #333;
+}
+
+.input-group input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #ccc;
+  border-radius: 6px;
+  font-size: 15px;
+  font-family: inherit;
+}
+
+.input-group input:focus {
+  outline: none;
+  border-color: #193E7B;
+}
+
+.btn-submit {
+  width: 100%;
+  padding: 12px;
+  background-color: #193E7B;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 16px;
+  cursor: pointer;
+  margin-top: 10px;
+  transition: 0.3s;
+}
+
+.btn-submit:hover {
+  background-color: #122c59;
+}
+
+.error-msg {
+  color: red;
+  font-size: 13px;
+  margin-top: 10px;
+  text-align: center;
 }

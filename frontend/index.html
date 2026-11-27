@@ -15,7 +15,7 @@
     <aside class="sidebar" id="sidebar">
       <div class="user-profile">
         <div class="avatar"></div>
-        <span>alex01@gmail.com</span>
+        <span></span>
       </div>
       
       <nav class="menu">
@@ -48,10 +48,10 @@
           <span></span>
         </button>
 
-        <h2 id="greeting">Привет, Александр!</h2>
+        <h2 id="greeting"></h2>
         <div class="topbar-controls">
           <button class="btn-date">
-            Август 2026
+            Ноябрь 2026
             <img src="/img/arrow-calendar.svg" alt="Открыть" width="15">
           </button>
           <button class="btn-icon">
@@ -72,25 +72,25 @@
           <section class="stats-grid">
             <div class="stat-card">
               <p class="stat-title">Общий баланс</p>
-              <p class="stat-value" id="stat-balance">125 450 ₽</p> <!-- ВОТ ТУТ ID -->
+              <p class="stat-value" id="stat-balance"></p>
             </div>
             <div class="stat-card">
               <p class="stat-title">Доходы</p>
               <p class="stat-value income">
                 <img src="/img/income-arrow.svg" alt="Доходы" width="17">
-                <span id="stat-income">45 200 ₽</span> <!-- ВОТ ТУТ ID -->
+                <span id="stat-income"></span>
               </p>
             </div>
             <div class="stat-card">
               <p class="stat-title">Обязательные расходы</p>
               <p class="stat-value expense">
                 <img src="/img/expenses.svg" alt="Расходы" width="10">
-                <span id="stat-expense">38 400 ₽</span> <!-- ВОТ ТУТ ID -->
+                <span id="stat-expense"></span>
               </p>
             </div>
             <div class="stat-card">
               <p class="stat-title">Сэкономлено</p>
-              <p class="stat-value" id="stat-saved">12 150 ₽</p> <!-- ВОТ ТУТ ID -->
+              <p class="stat-value" id="stat-saved"></p>
             </div>
           </section>
           <!-- Сетка для графиков (пока заглушки) -->
@@ -104,28 +104,80 @@
     </main>
   </div>
 
-    <!-- МОДАЛЬНОЕ ОКНО ВХОДА -->
+      <!-- МОДАЛЬНОЕ ОКНО ВХОДА / РЕГИСТРАЦИИ -->
   <div class="auth-modal" id="auth-modal" style="display: none;">
-    <div class="auth-box">
-      <h2>Вход в ФинСмарт</h2>
-      <p>Введите данные для доступа к вашему профилю</p>
-      
-      <form id="login-form">
-        <div class="input-group">
-          <label>Логин (username)</label>
-          <input type="text" id="username" required placeholder="testuser">
+    
+    <!-- Новая белая шапка на всю ширину -->
+    <header class="auth-topbar">
+      <div class="auth-topbar-inner">
+        <div class="auth-logo">
+          <!-- Иконка кошелька (можно вставить картинку, если есть) -->
+          <img src="/img/logo.svg" alt="Logo" width="28" onerror="this.style.display='none'">
+          <span>ФинСмарт</span>
         </div>
-        <div class="input-group">
-          <label>Пароль</label>
-          <input type="password" id="password" required placeholder="••••••••">
-        </div>
+        <button class="theme-toggle" id="theme-toggle-btn">
+          <img src="/img/sun-icon.svg" alt="Сменить тему" width="20" onerror="this.innerText='☀️'">
+        </button>
+      </div>
+    </header>
+
+    <div class="auth-content-wrapper">
+      <!-- Форма ВХОДА -->
+      <div id="login-view">
+        <h2 class="auth-title">Вход в систему</h2>
+        <p class="auth-subtitle">Введите почту и пароль, чтобы открыть свои операции.</p>
         
-        <button type="submit" class="btn-submit" id="login-btn">Войти</button>
-        <p class="error-msg" id="login-error"></p>
-      </form>
+        <form id="login-form" class="auth-form">
+          <div class="input-group">
+            <label>Email</label>
+            <input type="text" id="login-username" required>
+          </div>
+          <div class="input-group">
+            <label>Пароль</label>
+            <input type="password" id="login-password" required>
+          </div>
+          <div class="checkbox-group">
+            <input type="checkbox" id="remember-me">
+            <label for="remember-me">Запомнить меня</label>
+          </div>
+          
+          <button type="submit" class="btn-submit" id="login-btn">Войти</button>
+          <p class="error-msg" id="login-error"></p>
+        </form>
+        
+        <p class="auth-switch">Ещё не зарегистрировались? <a href="#" id="go-to-register">Создать аккаунт</a></p>
+      </div>
+
+      <!-- Форма РЕГИСТРАЦИИ -->
+      <div id="register-view" style="display: none;">
+        <h2 class="auth-title">Регистрация</h2>
+        
+        <form id="register-form" class="auth-form">
+          <div class="input-group">
+            <label>Имя</label>
+            <input type="text" id="reg-name" required>
+          </div>
+          <div class="input-group">
+            <label>Email</label>
+            <input type="email" id="reg-username" required>
+          </div>
+          <div class="input-group">
+            <label>Придумайте пароль</label>
+            <input type="password" id="reg-password" required>
+          </div>
+          <div class="input-group">
+            <label>Подтвердите пароль</label>
+            <input type="password" id="reg-password-confirm" required>
+          </div>
+          
+          <button type="submit" class="btn-submit" id="register-btn">Зарегистрироваться</button>
+          <p class="error-msg" id="register-error"></p>
+        </form>
+        
+        <p class="auth-switch">Уже есть аккаунт? <a href="#" id="go-to-login">Войти</a></p>
+      </div>
     </div>
   </div>
-
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

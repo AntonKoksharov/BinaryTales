@@ -254,6 +254,182 @@ body {
   z-index: 999;
 }
 
+/* =========================================
+   ЭКРАН ВХОДА И РЕГИСТРАЦИИ
+   ========================================= */
+.auth-modal {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: #F4F5F7; /* Светлый фон страницы */
+  z-index: 2000;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+/* Белая шапка */
+.auth-topbar {
+  background: #FFFFFF;
+  width: 100%;
+  border-bottom: 1px solid #E5E7EB; /* Тонкая линия снизу */
+  padding: 15px 0;
+}
+
+.auth-topbar-inner {
+  max-width: 900px;
+  margin: 0 auto;
+  padding: 0 20px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.auth-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 22px;
+  font-weight: 700;
+  color: #1a1a1a;
+  letter-spacing: -0.5px;
+}
+
+/* Кнопка темы (квадратная с закруглениями) */
+.theme-toggle {
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 10px;
+  width: 42px; height: 42px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.theme-toggle:hover {
+  background: #F9FAFB;
+}
+
+/* Контентная часть */
+.auth-content-wrapper {
+  max-width: 460px;
+  width: 100%;
+  margin: 40px auto;
+  padding: 0 20px;
+}
+
+.auth-title {
+  text-align: center;
+  font-size: 28px;
+  font-weight: bold;
+  margin-bottom: 10px;
+  color: #1a1a1a;
+}
+
+.auth-subtitle {
+  text-align: center;
+  color: #666;
+  font-size: 15px;
+  margin-bottom: 30px;
+}
+
+/* Карточка формы */
+.auth-form {
+  background: #FFFFFF;
+  padding: 35px;
+  border-radius: 16px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.03);
+}
+
+.input-group {
+  margin-bottom: 20px;
+}
+
+.input-group label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 14px;
+  color: #4B5563;
+}
+
+/* Поля с серым фоном, как на макете */
+.input-group input {
+  width: 100%;
+  padding: 12px 16px;
+  background: #F9FAFB;
+  border: 1px solid #D1D5DB;
+  border-radius: 10px;
+  font-size: 15px;
+  font-family: inherit;
+  transition: 0.2s;
+}
+
+.input-group input:focus {
+  outline: none;
+  border-color: #005BFF;
+  background: #FFFFFF;
+}
+
+.checkbox-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 25px;
+  font-size: 14px;
+  color: #4B5563;
+}
+
+.terms-checkbox {
+  align-items: flex-start;
+}
+
+.terms-checkbox input {
+  margin-top: 3px;
+}
+
+/* Яркая синяя кнопка */
+.btn-submit {
+  width: 100%;
+  padding: 14px;
+  background-color: #005BFF;
+  color: white;
+  border: none;
+  border-radius: 10px;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.btn-submit:hover {
+  background-color: #0047c6;
+}
+
+.auth-switch {
+  text-align: center;
+  margin-top: 25px;
+  font-size: 14px;
+  color: #666;
+}
+
+.auth-switch a {
+  color: #005BFF;
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.auth-switch a:hover {
+  text-decoration: underline;
+}
+
+.error-msg {
+  color: #DC2626;
+  font-size: 13px;
+  margin-top: 15px;
+  text-align: center;
+  min-height: 20px;
+}
 
 /* =========================================
    АДАПТИВНОСТЬ ДЛЯ ТЕЛЕФОНОВ И ПЛАНШЕТОВ
@@ -268,6 +444,175 @@ body {
   .dashboard-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* --- Страница Настроек (Макет) --- */
+.settings-header {
+  margin-bottom: 20px;
+}
+.settings-header h2 { font-size: 24px; margin-bottom: 5px; }
+.settings-header p { color: #666; font-size: 14px; }
+
+.settings-card {
+  background: white;
+  padding: 24px;
+  border-radius: 12px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.02);
+}
+
+.settings-card h3 {
+  font-size: 18px;
+  margin-bottom: 20px;
+  color: #1a1a1a;
+  font-weight: 600;
+}
+
+/* Сетка профиля */
+.profile-grid {
+  display: flex;
+  gap: 30px;
+}
+
+.avatar-upload {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.avatar-large {
+  width: 100px;
+  height: 100px;
+  background: #ccc; /* Заглушка под фото */
+  border-radius: 50%;
+}
+
+.avatar-upload span {
+  font-size: 12px;
+  color: #005BFF;
+  cursor: pointer;
+}
+
+.profile-inputs {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 15px;
+}
+
+/* Два блока в ряд */
+.settings-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+
+/* Селекты */
+.input-group select {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #D1D5DB;
+  border-radius: 8px;
+  background: white;
+  font-size: 14px;
+}
+
+/* Переключатели (Toggle) */
+.toggle-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid #F3F4F6;
+  font-size: 14px;
+  color: #333;
+}
+.toggle-row:last-child { border-bottom: none; }
+
+.toggle-switch {
+  position: relative;
+  display: inline-block;
+  width: 44px;
+  height: 24px;
+}
+
+.toggle-switch input { opacity: 0; width: 0; height: 0; }
+
+.slider {
+  position: absolute;
+  cursor: pointer;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background-color: #ccc;
+  transition: .4s;
+  border-radius: 24px;
+}
+
+.slider:before {
+  position: absolute;
+  content: "";
+  height: 18px; width: 18px;
+  left: 3px; bottom: 3px;
+  background-color: white;
+  transition: .4s;
+  border-radius: 50%;
+}
+
+input:checked + .slider { background-color: #005BFF; }
+input:checked + .slider:before { transform: translateX(20px); }
+
+/* Зона удаления */
+.danger-zone {
+  border-top: 1px solid #E5E7EB;
+  padding-top: 20px;
+  margin-top: 20px;
+}
+.danger-zone p { font-size: 13px; color: #666; margin-bottom: 15px; }
+
+.btn-danger {
+  padding: 10px 20px;
+  background: transparent;
+  color: #DC2626;
+  border: 1px solid #DC2626;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  transition: 0.2s;
+}
+.btn-danger:hover { background: #FEF2F2; }
+
+/* Кнопки внизу */
+.settings-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 15px;
+  margin-top: 20px;
+}
+
+.btn-primary {
+  padding: 10px 24px;
+  background-color: #005BFF;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+}
+.btn-primary:hover { background-color: #0047c6; }
+
+/* Прижимаем меню вправо, если заголовка нет */
+.topbar {
+  justify-content: space-between;
+}
+.topbar-controls {
+  margin-left: auto; /* Вот эта магия прижмет кнопки вправо! */
+}
+
+::placeholder {
+  color: #9CA3AF;
+  opacity: 1;
 }
 
 @media (max-width: 768px) {
@@ -315,84 +660,19 @@ body {
   .main-content {
     padding: 15px;
   }
+
+    .profile-grid {
+    flex-direction: column;
+    align-items: center;
+  }
+  
+  .profile-inputs {
+    grid-template-columns: 1fr;
+    width: 100%;
+  }
+
+  .settings-row {
+    grid-template-columns: 1fr;
+  }
 }
 
-/* --- Модальное окно входа --- */
-.auth-modal {
-  position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(0, 0, 0, 0.7);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 2000;
-}
-
-.auth-box {
-  background: white;
-  padding: 40px;
-  border-radius: 12px;
-  width: 100%;
-  max-width: 400px;
-  box-shadow: 0 10px 25px rgba(0,0,0,0.2);
-}
-
-.auth-box h2 {
-  margin-bottom: 5px;
-  color: #1a1a1a;
-}
-
-.auth-box p {
-  color: #666;
-  margin-bottom: 20px;
-  font-size: 14px;
-}
-
-.input-group {
-  margin-bottom: 15px;
-}
-
-.input-group label {
-  display: block;
-  margin-bottom: 5px;
-  font-size: 14px;
-  color: #333;
-}
-
-.input-group input {
-  width: 100%;
-  padding: 10px 12px;
-  border: 1px solid #ccc;
-  border-radius: 6px;
-  font-size: 15px;
-  font-family: inherit;
-}
-
-.input-group input:focus {
-  outline: none;
-  border-color: #193E7B;
-}
-
-.btn-submit {
-  width: 100%;
-  padding: 12px;
-  background-color: #193E7B;
-  color: white;
-  border: none;
-  border-radius: 6px;
-  font-size: 16px;
-  cursor: pointer;
-  margin-top: 10px;
-  transition: 0.3s;
-}
-
-.btn-submit:hover {
-  background-color: #122c59;
-}
-
-.error-msg {
-  color: red;
-  font-size: 13px;
-  margin-top: 10px;
-  text-align: center;
-}

@@ -35,3 +35,37 @@ export async function loginUser(username, password) {
   localStorage.setItem('access_token', data.access_token);
   return data.user;
 }
+
+// Функция для регистрации
+export async function registerUser(username, password, full_name) {
+  const response = await fetch(`${API_URL}/auth/register`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ username, password, full_name })
+  });
+
+  const data = await response.json();
+
+  if (!response.ok) {
+    throw new Error(data.detail || 'Ошибка регистрации');
+  }
+
+  return data; 
+}
+
+// Получение данных текущего пользователя
+export async function getMe() {
+  const token = localStorage.getItem('access_token');
+  if (!token) return null;
+
+  try {
+    const response = await fetch(`${API_URL}/auth/me`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!response.ok) throw new Error('Ошибка загрузки профиля');
+    return await response.json();
+  } catch (error) {
+    console.error('Не удалось загрузить профиль:', error);
+    return null;
+  }
+}

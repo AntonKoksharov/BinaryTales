@@ -91,3 +91,41 @@ export async function saveSettings(settings) {
   }
   return data;
 }
+
+async function operationsRequest(path, options = {}) {
+  const token = localStorage.getItem('access_token');
+  if (!token) throw new Error('Войди в аккаунт, чтобы просматривать операции.');
+
+  let response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      ...options,
+      headers: { Authorization: `Bearer ${token}`, ...options.headers }
+    });
+  } catch {
+    throw new Error('Не удалось связаться с сервером. Попробуй ещё раз.');
+  }
+
+  if (response.status === 401) throw new Error('Сессия закончилась. Войди в аккаунт снова.');
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(typeof data.detail === 'string' ? data.detail : 'Проверь данные и попробуй ещё раз.');
+  }
+  return data;
+}
+
+export function loadOperations(limit, offset) {
+  return operationsRequest(`/transactions?limit=${limit}&offset=${offset}`);
+}
+
+export function loadCategories() {
+  return operationsRequest('/categories');
+}
+
+export function createOperation(operation) {
+  return operationsRequest('/transactions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(operation)
+  });
+}

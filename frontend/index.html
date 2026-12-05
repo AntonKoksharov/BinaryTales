@@ -21,7 +21,7 @@
       <nav class="menu">
         <!-- data-page="dashboard" - это ID для переключения -->
         <button class="menu-item active" data-page="dashboard">Дашборд</button>
-        <button class="menu-item" data-page="operations">Операция</button>
+        <button class="menu-item" data-page="operations">Операции</button>
         <button class="menu-item" data-page="import">Импорт</button>
         <button class="menu-item" data-page="analytics">Аналитика</button>
         <button class="menu-item" data-page="ai">ИИ-Анализ</button>
@@ -51,7 +51,7 @@
         <h2 id="greeting"></h2>
         <div class="topbar-controls">
           <button class="btn-date">
-            Ноябрь 2026
+            <span id="dashboard-period"></span>
             <img src="/img/arrow-calendar.svg" alt="Открыть" width="15">
           </button>
           <button class="btn-icon">
@@ -75,21 +75,21 @@
               <p class="stat-value" id="stat-balance"></p>
             </div>
             <div class="stat-card">
-              <p class="stat-title">Доходы</p>
+              <p class="stat-title">Доходы за месяц</p>
               <p class="stat-value income">
                 <img src="/img/income-arrow.svg" alt="Доходы" width="17">
                 <span id="stat-income"></span>
               </p>
             </div>
             <div class="stat-card">
-              <p class="stat-title">Обязательные расходы</p>
+              <p class="stat-title">Расходы за месяц</p>
               <p class="stat-value expense">
                 <img src="/img/expenses.svg" alt="Расходы" width="10">
                 <span id="stat-expense"></span>
               </p>
             </div>
             <div class="stat-card">
-              <p class="stat-title">Сэкономлено</p>
+              <p class="stat-title">Сбережения за месяц</p>
               <p class="stat-value" id="stat-saved"></p>
             </div>
           </section>
@@ -104,7 +104,53 @@
     </main>
   </div>
 
-      <!-- МОДАЛЬНОЕ ОКНО ВХОДА / РЕГИСТРАЦИИ -->
+  <template id="operations-template">
+    <div class="operations">
+      <h2>Операции</h2>
+      <section class="card" aria-labelledby="operation-form-title">
+        <h3 id="operation-form-title">Добавить операцию</h3>
+        <form id="operation-form">
+          <fieldset class="operation-fields" disabled>
+            <div class="input-group">
+              <label for="operation-type">Тип</label>
+              <select id="operation-type" name="type">
+                <option value="expense">Расход</option>
+                <option value="income">Доход</option>
+              </select>
+            </div>
+            <div class="input-group">
+              <label for="operation-amount">Сумма, ₽</label>
+              <input id="operation-amount" name="amount" type="number" inputmode="decimal" min="0.01" max="9999999999.99" step="0.01" required>
+            </div>
+            <div class="input-group">
+              <label for="operation-date">Дата</label>
+              <input id="operation-date" name="date" type="date" required>
+            </div>
+            <div class="input-group">
+              <label for="operation-category">Категория</label>
+              <select id="operation-category" name="category_id"></select>
+            </div>
+            <div class="input-group operation-description">
+              <label for="operation-description">Описание</label>
+              <input id="operation-description" name="description" maxlength="255" placeholder="Например, продукты на неделю">
+            </div>
+            <div class="operation-actions">
+              <button class="btn-primary" type="submit">Добавить операцию</button>
+            </div>
+          </fieldset>
+          <p class="operation-status" id="operation-status" role="status"></p>
+        </form>
+      </section>
+      <section class="card" aria-labelledby="operation-history-title">
+        <h3 id="operation-history-title">История операций</h3>
+        <p class="operation-status" id="operation-history-status" role="status"></p>
+        <ul class="operation-list" id="operation-list"></ul>
+        <button class="btn-primary" id="operation-more" type="button" hidden>Показать ещё</button>
+      </section>
+    </div>
+  </template>
+
+  <!-- МОДАЛЬНОЕ ОКНО ВХОДА / РЕГИСТРАЦИИ -->
   <div class="auth-modal" id="auth-modal" style="display: none;">
     
     <!-- Новая белая шапка на всю ширину -->

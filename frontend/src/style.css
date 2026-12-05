@@ -619,6 +619,43 @@ input:checked + .slider:before { transform: translateX(20px); }
 .settings-status[data-error="true"] { color: #B91C1C; }
 .settings-fields:disabled .btn-primary { opacity: 0.6; cursor: default; }
 
+.operations {
+  display: grid;
+  gap: 20px;
+}
+
+.operation-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 12px;
+  border: 0;
+  min-width: 0;
+  margin: 16px 0 0;
+  padding: 0;
+}
+
+.operation-fields .input-group { margin: 0; }
+.operation-description, .operation-actions { grid-column: 1 / -1; }
+.operation-fields:disabled .btn-primary { opacity: 0.6; cursor: default; }
+
+.operation-status:not(:empty) { margin-top: 12px; font-size: 14px; }
+.operation-status[data-error="true"] { color: #B91C1C; }
+
+.operation-list { list-style: none; }
+.operation-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid #E5E7EB;
+  overflow-wrap: anywhere;
+}
+
+.operation-details { color: #666; font-size: 14px; }
+.operation-amount { text-align: right; }
+.operation-amount.income { color: #187747; }
+#operation-more { margin-top: 12px; }
+
 /* Прижимаем меню вправо, если заголовка нет */
 .topbar {
   justify-content: space-between;

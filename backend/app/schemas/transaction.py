@@ -5,7 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.schemas.category import CategoryResponse
 
 class TransactionCreate(BaseModel):
-    amount: Decimal = Field(..., gt=0, description="Сумма операции (строго больше 0)")
+    amount: Decimal = Field(..., gt=0, max_digits=12, decimal_places=2, description="Положительная сумма в рублях")
     type: str = Field(..., pattern="^(expense|income)$", description="Тип: expense или income")
     category_id: Optional[int] = Field(None, description="ID категории")
     description: str = Field("", max_length=255, description="Описание или название заведения")

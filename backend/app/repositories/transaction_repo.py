@@ -1,3 +1,4 @@
+from calendar import monthrange
 from datetime import date
 from decimal import Decimal
 from sqlalchemy import select, func
@@ -45,14 +46,20 @@ class TransactionRepository:
         await db.refresh(tx, attribute_names=["category"])
         return tx
 
-    async def get_totals(self, db: AsyncSession, user_id: int) -> dict[str, Decimal]:
-        """Расчет общей суммы доходов и расходов пользователя"""
+    async def get_totals(
+        self, db: AsyncSession, user_id: int, *, month: date | None = None
+    ) -> dict[str, Decimal]:
+        filters = [Transaction.user_id == user_id]
+        if month is not None:
+            last_day = monthrange(month.year, month.month)[1]
+            filters.append(Transaction.date.between(month.replace(day=1), month.replace(day=last_day)))
+
         income_stmt = select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-            Transaction.user_id == user_id,
+            *filters,
             Transaction.type == "income"
         )
         expense_stmt = select(func.coalesce(func.sum(Transaction.amount), 0)).where(
-            Transaction.user_id == user_id,
+            *filters,
             Transaction.type == "expense"
         )
         

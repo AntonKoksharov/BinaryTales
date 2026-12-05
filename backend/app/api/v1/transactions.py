@@ -14,7 +14,7 @@ router = APIRouter(prefix="/transactions", tags=["Операции"])
     summary="Сводные финансовые показатели пользователя",
     status_code=status.HTTP_200_OK,
     response_model=TransactionSummary,
-    description="Возвращает общий баланс, доходы за месяц, расходы и сумму сбережений для верхних карточек дашборда."
+    description="Возвращает общий баланс и показатели за текущий календарный месяц: доходы, расходы и положительную разницу между ними."
 )
 async def get_summary(
     current_user: User = Depends(get_current_user),

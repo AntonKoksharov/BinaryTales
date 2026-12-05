@@ -1,5 +1,5 @@
 from decimal import Decimal
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.user import User
 from app.models.user_preferences import UserPreferences
@@ -28,10 +28,7 @@ class UserRepository:
         return user
 
     async def update_balance(self, db: AsyncSession, user_id: int, delta: Decimal) -> None:
-        user = await self.get_by_id(db, user_id)
-        if user:
-            user.balance = user.balance + delta
-            await db.flush()
+        await db.execute(update(User).where(User.id == user_id).values(balance=User.balance + delta))
 
     async def get_preferences(self, db: AsyncSession, user_id: int) -> UserPreferences | None:
         return await db.get(UserPreferences, user_id)

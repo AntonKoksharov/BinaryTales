@@ -1,4 +1,6 @@
 import asyncio
+from datetime import date, timedelta
+from decimal import Decimal
 from uuid import uuid4
 from httpx import AsyncClient, ASGITransport
 from main import app
@@ -67,15 +69,36 @@ async def run_tests():
             "category_id": cat_id,
             "description": "Супермаркет Перекресток"
         }
+        resp = await client.post("/api/v1/transactions", json={**tx_payload, "amount": "12.345"}, headers=headers)
+        assert resp.status_code == 422, resp.text
+        resp = await client.post("/api/v1/transactions", json={**tx_payload, "type": "income"}, headers=headers)
+        assert resp.status_code == 400, resp.text
         resp = await client.post("/api/v1/transactions", json=tx_payload, headers=headers)
         assert resp.status_code == 201
         tx_data = resp.json()
+        resp = await client.get("/api/v1/transactions?limit=1", headers=headers)
+        assert resp.status_code == 200, resp.text
+        assert resp.json()[0]["id"] == tx_data["id"], resp.text
         print(f"-> Транзакция создана: {tx_data['description']} - {tx_data['amount']} ₽", flush=True)
 
         print("7. Тест сводки дашборда...", flush=True)
+        first_day = date.today().replace(day=1)
+        for day, amount, tx_type in (
+            (first_day - timedelta(days=1), "500.00", "expense"),
+            (first_day, "2000.00", "income"),
+        ):
+            resp = await client.post(
+                "/api/v1/transactions", json={"date": day.isoformat(), "amount": amount, "type": tx_type}, headers=headers
+            )
+            assert resp.status_code == 201, resp.text
+
         resp = await client.get("/api/v1/transactions/summary", headers=headers)
         assert resp.status_code == 200
         summary = resp.json()
+        assert Decimal(summary["total_balance"]) == Decimal(user_info["balance"]) - Decimal("40.00"), summary
+        assert Decimal(summary["total_income"]) == Decimal("2000.00"), summary
+        assert Decimal(summary["total_expense"]) == Decimal("1540.00"), summary
+        assert Decimal(summary["saved_amount"]) == Decimal("460.00"), summary
         print("-> Сводка дашборда:", summary, flush=True)
 
         print("8. Тест создания цели (копилки)...", flush=True)

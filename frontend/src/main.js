@@ -1,4 +1,5 @@
 import { loadDashboardStats, loginUser, registerUser, getMe, saveSettings } from './api.js';
+import { showOperations } from './operations.js';
 
 // ==========================================
 // 1. ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК
@@ -8,6 +9,10 @@ const pageContent = document.querySelector('#page-content');
 const viewDashboard = document.querySelector('#view-dashboard');
 
 const dashboardHTML = viewDashboard.innerHTML;
+let dashboardRequest = 0;
+document.getElementById('dashboard-period').textContent = new Intl.DateTimeFormat('ru-RU', {
+  month: 'long', year: 'numeric'
+}).format(new Date());
 
 menuItems.forEach(item => {
   item.addEventListener('click', async () => {
@@ -23,7 +28,10 @@ if (greetingEl) greetingEl.style.display = 'none';
       pageContent.innerHTML = dashboardHTML;
       updateDashboard(); 
       updateUserProfile();
-        } else if (pageName === 'settings') {
+    } else if (pageName === 'operations') {
+      document.getElementById('greeting').style.display = 'none';
+      showOperations(pageContent, updateDashboard);
+    } else if (pageName === 'settings') {
       // Скрываем приветствие "Привет, Имя"
       const greetingEl = document.getElementById('greeting');
       if (greetingEl) greetingEl.style.display = 'none';
@@ -248,9 +256,10 @@ async function updateDashboard() {
   const balance = document.getElementById('stat-balance');
   if (!balance) return;
 
+  const request = ++dashboardRequest;
   const stats = await loadDashboardStats();
   
-  if (stats && balance.isConnected) {
+  if (stats && balance.isConnected && request === dashboardRequest) {
     // Подставляем реальные данные с бэкенда в карточки
     // (Названия полей в JSON могут немного отличаться, посмотри их в Swagger)
     balance.textContent = `${stats.total_balance} ₽`;

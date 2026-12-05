@@ -6,6 +6,69 @@ from httpx import AsyncClient, ASGITransport
 from main import app
 from app.db.session import init_db
 
+
+async def check_dashboard(client: AsyncClient, headers: dict[str, str], other_headers: dict[str, str]):
+    path = "/api/v1/analytics/dashboard"
+    resp = await client.get(path)
+    assert resp.status_code == 401, resp.text
+    for invalid_month in ("2024-13", "0000-02", "2024-2"):
+        resp = await client.get(path, params={"month": invalid_month}, headers=headers)
+        assert resp.status_code == 422, resp.text
+
+    resp = await client.get(path, params={"month": "2024-02"}, headers=headers)
+    assert resp.status_code == 200, resp.text
+    empty = resp.json()
+    assert empty["expenses_by_category"] == [] and empty["recent_transactions"] == [], empty
+    assert len(empty["daily_totals"]) == 29, empty
+    assert all(Decimal(day["income"]) == Decimal(day["expense"]) == 0 for day in empty["daily_totals"]), empty
+
+    resp = await client.get("/api/v1/categories", headers=headers)
+    assert resp.status_code == 200, resp.text
+    category_ids = {category["name"]: category["id"] for category in resp.json()}
+    operations = (
+        ("2024-01-31", "300.00", "expense", None),
+        ("2024-02-01", "75.15", "expense", category_ids["Продукты"]),
+        ("2024-02-01", "24.85", "expense", category_ids["Продукты"]),
+        ("2024-02-01", "300.00", "income", None),
+        ("2024-02-02", "50.00", "expense", None),
+        ("2024-02-29", "25.00", "expense", category_ids["Транспорт"]),
+        ("2024-03-01", "30.00", "expense", None),
+        ("2024-03-01", "40.00", "expense", None),
+    )
+    ids = []
+    for day, amount, tx_type, category_id in operations:
+        resp = await client.post("/api/v1/transactions", headers=headers, json={
+            "date": day, "amount": amount, "type": tx_type, "category_id": category_id,
+        })
+        assert resp.status_code == 201, resp.text
+        ids.append(resp.json()["id"])
+
+    resp = await client.post("/api/v1/transactions", headers=other_headers, json={
+        "date": "2024-02-01", "amount": "999.00", "type": "expense", "category_id": None,
+    })
+    assert resp.status_code == 201, resp.text
+
+    resp = await client.get(path, params={"month": "2024-02"}, headers=headers)
+    assert resp.status_code == 200, resp.text
+    data = resp.json()
+    assert data["month"] == "2024-02", data
+    days = data["daily_totals"]
+    assert len(days) == 29 and days[-1]["date"] == "2024-02-29", days
+    assert days[0]["date"] == "2024-02-01", days
+    assert Decimal(days[0]["income"]) == 300 and Decimal(days[0]["expense"]) == 100, days[0]
+    assert Decimal(days[1]["expense"]) == 50 and Decimal(days[2]["expense"]) == 0, days[:3]
+    assert Decimal(days[-1]["expense"]) == 25, days[-1]
+    categories = data["expenses_by_category"]
+    assert [item["category"] for item in categories] == ["Продукты", "Без категории", "Транспорт"], categories
+    assert [Decimal(item["amount"]) for item in categories] == [100, 50, 25], categories
+    assert [item["percentage"] for item in categories] == [57.1, 28.6, 14.3], categories
+    assert categories[1]["category_id"] is None, categories
+    assert [tx["id"] for tx in data["recent_transactions"]] == list(reversed(ids[-5:])), data
+
+    resp = await client.get(path, headers=headers)
+    assert resp.status_code == 200 and resp.json()["month"] == date.today().isoformat()[:7], resp.text
+
+
 async def run_tests():
     print("Инициализация таблиц БД...", flush=True)
     await init_db()
@@ -205,6 +268,9 @@ async def run_tests():
         ):
             resp = await client.post("/api/v1/transactions", json={**expense, **overrides}, headers=new_headers)
             assert resp.status_code == 201 and resp.json()["category_id"] == expected_category, resp.text
+
+        print("11. Тест данных дашборда...", flush=True)
+        await check_dashboard(client, other_headers, new_headers)
 
         print("\n ВСЕ ТЕСТЫ БЭКЕНДА УСПЕШНО ПРОЙДЕНЫ! ", flush=True)
 

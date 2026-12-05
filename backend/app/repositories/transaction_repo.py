@@ -4,6 +4,7 @@ from decimal import Decimal
 from sqlalchemy import select, func
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
+from app.models.category import Category
 from app.models.transaction import Transaction
 from app.schemas.transaction import TransactionCreate
 
@@ -87,9 +88,29 @@ class TransactionRepository:
             "net_savings": total_income - total_expense
         }
 
+    async def get_monthly_breakdown(
+        self, db: AsyncSession, user_id: int, first_day: date, last_day: date
+    ) -> list[tuple[date, str, int | None, str | None, str | None, Decimal]]:
+        stmt = (
+            select(
+                Transaction.date, Transaction.type, Category.id, Category.name, Category.color,
+                func.sum(Transaction.amount)
+            )
+            .outerjoin(Category, (Transaction.category_id == Category.id) & (
+                (Category.user_id == user_id) | Category.user_id.is_(None)
+            ))
+            .where(Transaction.user_id == user_id, Transaction.date.between(first_day, last_day))
+            .where(Transaction.type.in_(("income", "expense")))
+            .group_by(Transaction.date, Transaction.type, Category.id, Category.name, Category.color)
+        )
+        result = await db.execute(stmt)
+        return [
+            (day, tx_type, category_id, name, color, Decimal(str(amount)))
+            for day, tx_type, category_id, name, color, amount in result.tuples().all()
+        ]
+
     async def get_expenses_by_category(self, db: AsyncSession, user_id: int) -> list[dict]:
         """Агрегация расходов по категориям для круговой диаграммы"""
-        from app.models.category import Category
         stmt = (
             select(
                 Category.name,

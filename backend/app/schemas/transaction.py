@@ -7,7 +7,7 @@ from app.schemas.category import CategoryResponse
 class TransactionCreate(BaseModel):
     amount: Decimal = Field(..., gt=0, max_digits=12, decimal_places=2, description="Положительная сумма в рублях")
     type: str = Field(..., pattern="^(expense|income)$", description="Тип: expense или income")
-    category_id: Optional[int] = Field(None, description="ID категории")
+    category_id: Optional[int] = Field(None, description="ID категории. Пропуск включает автоподбор для расхода, null оставляет операцию без категории.")
     description: str = Field("", max_length=255, description="Описание или название заведения")
     date: Optional[datetime.date] = Field(default_factory=datetime.date.today, description="Дата операции")
 
@@ -17,6 +17,9 @@ class TransactionUpdate(BaseModel):
     category_id: Optional[int] = None
     description: Optional[str] = None
     date: Optional[datetime.date] = None
+
+class TransactionCategoryUpdate(BaseModel):
+    category_id: int | None = Field(description="ID категории или null для удаления категории")
 
 class TransactionResponse(BaseModel):
     id: int

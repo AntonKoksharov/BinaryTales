@@ -129,3 +129,11 @@ export function createOperation(operation) {
     body: JSON.stringify(operation)
   });
 }
+
+export function updateOperationCategory(operationId, categoryId) {
+  return operationsRequest(`/transactions/${operationId}/category`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ category_id: categoryId })
+  });
+}

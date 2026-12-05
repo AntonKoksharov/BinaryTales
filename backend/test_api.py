@@ -165,6 +165,47 @@ async def run_tests():
         resp = await client.get("/api/v1/auth/me", headers=new_headers)
         assert resp.json()["theme"] == "system", resp.text
 
+        print("10. Тест автоматической и ручной категоризации...", flush=True)
+        expense = {"amount": "50.00", "type": "expense", "description": "Покупка в ПЯТЁРОЧКЕ"}
+        resp = await client.post("/api/v1/transactions", json=expense, headers=new_headers)
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["category"]["name"] == "Продукты", resp.text
+        transaction_id = resp.json()["id"]
+        category_url = f"/api/v1/transactions/{transaction_id}/category"
+
+        transport_id = next(category["id"] for category in cats if category["name"] == "Транспорт")
+        salary_id = next(category["id"] for category in cats if category["name"] == "Зарплата")
+        resp = await client.get("/api/v1/categories", headers=other_headers)
+        other_category = resp.json()[0]["id"]
+        for category_id, edit_headers, expected_status in (
+            (transport_id, other_headers, 404),
+            (other_category, new_headers, 400),
+            (salary_id, new_headers, 400),
+        ):
+            resp = await client.patch(category_url, json={"category_id": category_id}, headers=edit_headers)
+            assert resp.status_code == expected_status, resp.text
+
+        resp = await client.get("/api/v1/transactions/summary", headers=new_headers)
+        before_edit = resp.json()
+        resp = await client.patch(category_url, json={"category_id": transport_id}, headers=new_headers)
+        assert resp.status_code == 200 and resp.json()["category"]["name"] == "Транспорт", resp.text
+        resp = await client.get(f"/api/v1/transactions?category_id={transport_id}", headers=new_headers)
+        assert resp.status_code == 200 and len(resp.json()) == 1, resp.text
+        assert resp.json()[0]["id"] == transaction_id, resp.text
+        resp = await client.patch(category_url, json={"category_id": None}, headers=new_headers)
+        assert resp.status_code == 200 and resp.json()["category"] is None, resp.text
+        resp = await client.get("/api/v1/transactions/summary", headers=new_headers)
+        assert resp.json() == before_edit, resp.text
+
+        for overrides, expected_category in (
+            ({"category_id": None}, None),
+            ({"category_id": transport_id}, transport_id),
+            ({"description": "Такси и кофе"}, None),
+            ({"type": "income"}, None),
+        ):
+            resp = await client.post("/api/v1/transactions", json={**expense, **overrides}, headers=new_headers)
+            assert resp.status_code == 201 and resp.json()["category_id"] == expected_category, resp.text
+
         print("\n ВСЕ ТЕСТЫ БЭКЕНДА УСПЕШНО ПРОЙДЕНЫ! ", flush=True)
 
 if __name__ == "__main__":

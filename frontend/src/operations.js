@@ -1,4 +1,4 @@
-import { createOperation, loadCategories, loadOperations } from './api.js';
+import { createOperation, loadCategories, loadOperations, updateOperationCategory } from './api.js';
 
 const pageSize = 25;
 const currency = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB' });
@@ -11,20 +11,71 @@ function today() {
   return `${now.getFullYear()}-${month}-${day}`;
 }
 
-function operationRow(operation) {
+function fillCategoryOptions(select, categories, type, allowAuto = false) {
+  select.replaceChildren();
+  if (allowAuto) select.add(new Option('Автоматически', 'auto'));
+  select.add(new Option('Без категории', ''));
+  for (const item of categories) {
+    if (item.type === type) select.add(new Option(item.name, item.id));
+  }
+}
+
+function categoryEditor(operation, categories, showCategory) {
+  const template = document.getElementById('operation-category-editor');
+  const editor = template.content.firstElementChild.cloneNode(true);
+  const form = editor.querySelector('form');
+  const select = form.elements.namedItem('category_id');
+  const button = form.querySelector('button');
+  const message = form.querySelector('[role="status"]');
+  const summary = editor.querySelector('summary');
+  summary.setAttribute('aria-label', `Изменить категорию: ${operation.description || dateFormat.format(new Date(operation.date))}`);
+
+  fillCategoryOptions(select, categories, operation.type);
+  const currentCategory = String(operation.category_id ?? '');
+  if ([...select.options].some(option => option.value === currentCategory)) select.value = currentCategory;
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (button.disabled) return;
+
+    const categoryId = select.value ? Number(select.value) : null;
+    button.disabled = select.disabled = true;
+    message.dataset.error = 'false';
+    message.textContent = 'Сохранение…';
+    try {
+      const updated = await updateOperationCategory(operation.id, categoryId);
+      showCategory(updated.category);
+      message.textContent = 'Категория сохранена.';
+    } catch (error) {
+      message.dataset.error = 'true';
+      message.textContent = error.message;
+    } finally {
+      button.disabled = select.disabled = false;
+    }
+  });
+  return editor;
+}
+
+function operationRow(operation, categories) {
   const row = document.createElement('li');
   const name = document.createElement('strong');
   const details = document.createElement('span');
   const amount = document.createElement('strong');
   const isIncome = operation.type === 'income';
   const type = isIncome ? 'Доход' : 'Расход';
+  const date = dateFormat.format(new Date(operation.date));
+
+  function showCategory(category) {
+    details.textContent = `${date} · ${category?.name || 'Без категории'}`;
+  }
 
   name.textContent = operation.description || type;
   details.className = 'operation-details';
-  details.textContent = `${dateFormat.format(new Date(operation.date))} · ${operation.category?.name || 'Без категории'}`;
+  showCategory(operation.category);
   amount.className = `operation-amount ${operation.type}`;
   amount.textContent = `${isIncome ? '+' : '−'}${currency.format(operation.amount)}`;
   row.append(name, amount, details);
+  if (categories) row.append(categoryEditor(operation, categories, showCategory));
   return row;
 }
 
@@ -40,15 +91,12 @@ export function showOperations(container, refreshDashboard) {
   const list = container.querySelector('#operation-list');
   const historyStatus = container.querySelector('#operation-history-status');
   const more = container.querySelector('#operation-more');
-  let categories = [];
+  let categories = null;
   let nextOffset = 0;
   let historyRequest = 0;
 
   function fillCategories() {
-    category.replaceChildren(new Option('Без категории', ''));
-    for (const item of categories) {
-      if (item.type === type.value) category.add(new Option(item.name, item.id));
-    }
+    fillCategoryOptions(category, categories, type.value, type.value === 'expense');
   }
 
   async function loadHistory(reset = false) {
@@ -66,7 +114,7 @@ export function showOperations(container, refreshDashboard) {
       if (request !== historyRequest) return;
 
       const page = operations.slice(0, pageSize);
-      list.append(...page.map(operationRow));
+      list.append(...page.map(operation => operationRow(operation, categories)));
       nextOffset += page.length;
       historyStatus.textContent = nextOffset === 0 ? 'Операций пока нет.' : '';
       more.textContent = 'Показать ещё';
@@ -83,6 +131,7 @@ export function showOperations(container, refreshDashboard) {
   }
 
   form.elements.namedItem('date').value = today();
+  historyStatus.textContent = 'Загрузка операций…';
   loadCategories().then((items) => {
     categories = items;
     fillCategories();
@@ -90,6 +139,8 @@ export function showOperations(container, refreshDashboard) {
   }).catch((error) => {
     formStatus.dataset.error = 'true';
     formStatus.textContent = `Не удалось загрузить категории. ${error.message}`;
+  }).finally(() => {
+    if (form.isConnected) loadHistory();
   });
 
   type.addEventListener('change', fillCategories);
@@ -99,7 +150,11 @@ export function showOperations(container, refreshDashboard) {
     if (fields.disabled) return;
 
     const values = Object.fromEntries(new FormData(form));
-    values.category_id = values.category_id ? Number(values.category_id) : null;
+    if (values.category_id === 'auto') {
+      delete values.category_id;
+    } else {
+      values.category_id = values.category_id ? Number(values.category_id) : null;
+    }
     values.description = values.description.trim();
     fields.disabled = true;
     formStatus.dataset.error = 'false';
@@ -119,6 +174,4 @@ export function showOperations(container, refreshDashboard) {
       fields.disabled = false;
     }
   });
-
-  loadHistory();
 }

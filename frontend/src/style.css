@@ -656,6 +656,28 @@ input:checked + .slider:before { transform: translateX(20px); }
 .operation-amount.income { color: #187747; }
 #operation-more { margin-top: 12px; }
 
+.operation-category-editor {
+  grid-column: 1 / -1;
+  font-size: 14px;
+}
+
+.operation-category-editor summary {
+  width: fit-content;
+  cursor: pointer;
+  color: #194E9F;
+}
+
+.operation-category-editor form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.operation-category-editor .input-group { margin: 0; }
+.operation-category-editor .operation-status { flex-basis: 100%; margin: 0; }
+
 /* Прижимаем меню вправо, если заголовка нет */
 .topbar {
   justify-content: space-between;

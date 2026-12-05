@@ -4,7 +4,7 @@ from app.db.session import get_db
 from app.api.deps import get_current_user
 from app.models.user import User
 from app.repositories.transaction_repo import transaction_repo
-from app.schemas.transaction import TransactionCreate, TransactionResponse, TransactionSummary
+from app.schemas.transaction import TransactionCategoryUpdate, TransactionCreate, TransactionResponse, TransactionSummary
 from app.services.transaction_service import transaction_service
 
 router = APIRouter(prefix="/transactions", tags=["Операции"])
@@ -60,4 +60,20 @@ async def create_transaction(
     db: AsyncSession = Depends(get_db)
 ) -> TransactionResponse:
     tx = await transaction_service.create_transaction(db, current_user, tx_in)
+    return TransactionResponse.model_validate(tx)
+
+
+@router.patch(
+    "/{transaction_id}/category",
+    summary="Изменение категории операции",
+    status_code=status.HTTP_200_OK,
+    response_model=TransactionResponse
+)
+async def update_transaction_category(
+    transaction_id: int,
+    tx_in: TransactionCategoryUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+) -> TransactionResponse:
+    tx = await transaction_service.update_category(db, current_user, transaction_id, tx_in.category_id)
     return TransactionResponse.model_validate(tx)

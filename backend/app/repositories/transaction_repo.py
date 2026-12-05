@@ -32,6 +32,12 @@ class TransactionRepository:
         result = await db.execute(stmt)
         return list(result.scalars().all())
 
+    async def get_by_id(self, db: AsyncSession, user_id: int, transaction_id: int) -> Transaction | None:
+        result = await db.execute(select(Transaction).where(
+            Transaction.id == transaction_id, Transaction.user_id == user_id
+        ))
+        return result.scalar_one_or_none()
+
     async def create(self, db: AsyncSession, user_id: int, tx_in: TransactionCreate) -> Transaction:
         tx = Transaction(
             user_id=user_id,
@@ -42,6 +48,12 @@ class TransactionRepository:
             date=tx_in.date or date.today()
         )
         db.add(tx)
+        await db.flush()
+        await db.refresh(tx, attribute_names=["category"])
+        return tx
+
+    async def update_category(self, db: AsyncSession, tx: Transaction, category_id: int | None) -> Transaction:
+        tx.category_id = category_id
         await db.flush()
         await db.refresh(tx, attribute_names=["category"])
         return tx

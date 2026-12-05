@@ -602,6 +602,23 @@ input:checked + .slider:before { transform: translateX(20px); }
 }
 .btn-primary:hover { background-color: #0047c6; }
 
+.settings-fields {
+  border: 0;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.settings-status {
+  margin-top: 8px;
+  text-align: right;
+  font-size: 14px;
+}
+
+.settings-status:empty { margin: 0; }
+.settings-status[data-error="true"] { color: #B91C1C; }
+.settings-fields:disabled .btn-primary { opacity: 0.6; cursor: default; }
+
 /* Прижимаем меню вправо, если заголовка нет */
 .topbar {
   justify-content: space-between;

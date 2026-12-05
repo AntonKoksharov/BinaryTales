@@ -1,4 +1,4 @@
-import { loadDashboardStats, loginUser, registerUser, getMe } from './api.js';
+import { loadDashboardStats, loginUser, registerUser, getMe, saveSettings } from './api.js';
 
 // ==========================================
 // 1. ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК
@@ -28,13 +28,14 @@ if (greetingEl) greetingEl.style.display = 'none';
       const greetingEl = document.getElementById('greeting');
       if (greetingEl) greetingEl.style.display = 'none';
 
-      // 1. Вставляем верстку (пока с пустыми значениями value)
       pageContent.innerHTML = `
         <div class="settings-header">
           <h2>Настройки</h2>
           <p>Персональные настройки. Управляйте своим профилем, безопасностью и уведомлениями</p>
         </div>
 
+        <form id="settings-form" novalidate>
+        <fieldset class="settings-fields" disabled>
         <div class="settings-card">
           <h3>Профиль</h3>
           <div class="profile-grid">
@@ -44,20 +45,20 @@ if (greetingEl) greetingEl.style.display = 'none';
             </div>
             <div class="profile-inputs">
               <div class="input-group">
-                <label>Имя пользователя</label>
-                <input type="text" id="set-fullname" placeholder="Введите ваше имя">
+                <label for="set-fullname">Имя пользователя</label>
+                <input type="text" id="set-fullname" name="full_name" maxlength="100" placeholder="Введите ваше имя">
               </div>
               <div class="input-group">
-                <label>Email</label>
-                <input type="email" id="set-email" placeholder="example@mail.ru">
+                <label for="set-email">Email</label>
+                <input type="email" id="set-email" name="username" maxlength="50" placeholder="example@mail.ru">
               </div>
               <div class="input-group">
-                <label>Номер телефона</label>
-                <input type="tel" placeholder="+7 (___) ___-__-__">
+                <label for="set-phone">Номер телефона</label>
+                <input type="tel" id="set-phone" name="phone" maxlength="30" placeholder="+7 (___) ___-__-__">
               </div>
               <div class="input-group">
-                <label>Текущий пароль</label>
-                <input type="password" placeholder="Введите текущий пароль">
+                <label for="set-password">Текущий пароль</label>
+                <input type="password" id="set-password" name="current_password" autocomplete="current-password" placeholder="Нужен при смене email">
               </div>
             </div>
           </div>
@@ -67,16 +68,18 @@ if (greetingEl) greetingEl.style.display = 'none';
           <div class="settings-card">
             <h3>Предпочтения</h3>
             <div class="input-group">
-              <label>Основная валюта</label>
-              <select><option>Рубль (₽)</option></select>
+              <label for="set-currency">Основная валюта</label>
+              <select id="set-currency" name="currency"><option value="RUB">Рубль (₽)</option></select>
             </div>
             <div class="input-group">
-              <label>Язык интерфейса</label>
-              <select><option>Русский</option></select>
+              <label for="set-language">Язык интерфейса</label>
+              <select id="set-language" name="language"><option value="ru">Русский</option></select>
             </div>
             <div class="input-group">
-              <label>Тема оформления</label>
-              <select><option>Светлая</option><option>Темная</option><option>Системная</option></select>
+              <label for="set-theme">Тема оформления</label>
+              <select id="set-theme" name="theme">
+                <option value="light">Светлая</option><option value="dark">Темная</option><option value="system">Системная</option>
+              </select>
             </div>
           </div>
 
@@ -84,19 +87,19 @@ if (greetingEl) greetingEl.style.display = 'none';
             <h3>Настройки уведомлений</h3>
             <div class="toggle-row">
               <span>Получать еженедельный отчет</span>
-              <label class="toggle-switch"><input type="checkbox" checked><span class="slider"></span></label>
+              <label class="toggle-switch"><input type="checkbox" name="weekly_report" aria-label="Получать еженедельный отчет"><span class="slider"></span></label>
             </div>
             <div class="toggle-row">
               <span>Оповещения о превышении лимитов</span>
-              <label class="toggle-switch"><input type="checkbox" checked><span class="slider"></span></label>
+              <label class="toggle-switch"><input type="checkbox" name="limit_alerts" aria-label="Оповещения о превышении лимитов"><span class="slider"></span></label>
             </div>
             <div class="toggle-row">
               <span>Советы от ИИ-ассистента</span>
-              <label class="toggle-switch"><input type="checkbox" checked><span class="slider"></span></label>
+              <label class="toggle-switch"><input type="checkbox" name="ai_tips" aria-label="Советы от ИИ-ассистента"><span class="slider"></span></label>
             </div>
             <div class="toggle-row">
               <span>Push-уведомления на телефон</span>
-              <label class="toggle-switch"><input type="checkbox"><span class="slider"></span></label>
+              <label class="toggle-switch"><input type="checkbox" name="push_notifications" aria-label="Push-уведомления на телефон"><span class="slider"></span></label>
             </div>
           </div>
         </div>
@@ -104,33 +107,26 @@ if (greetingEl) greetingEl.style.display = 'none';
         <div class="settings-card">
           <h3>Безопасность и интеграции</h3>
           <div class="security-actions">
-            <button class="btn-outline">Изменить пароль</button>
-            <button class="btn-outline">Подключенные банковские карты</button>
+            <button type="button" class="btn-outline">Изменить пароль</button>
+            <button type="button" class="btn-outline">Подключенные банковские карты</button>
           </div>
           
           <div class="danger-zone">
             <p>Удаление аккаунта приведет к безвозвратному удалению всех ваших данных.</p>
-            <button class="btn-danger" id="delete-account-btn">Удалить аккаунт</button>
+            <button type="button" class="btn-danger" id="delete-account-btn">Удалить аккаунт</button>
           </div>
         </div>
 
         <div class="settings-footer">
-          <button class="btn-outline">Отмена</button>
-          <button class="btn-primary" id="save-settings-btn">Сохранить изменения</button>
+          <button type="button" class="btn-outline" id="cancel-settings-btn">Отмена</button>
+          <button type="submit" class="btn-primary" id="save-settings-btn">Сохранить изменения</button>
         </div>
+        </fieldset>
+        <p id="settings-status" class="settings-status" role="status"></p>
+        </form>
       `;
 
-      // 2. Загружаем реальные данные с бэкенда
-      const user = await getMe();
-      if (user) {
-        document.getElementById('set-fullname').value = user.full_name || '';
-        document.getElementById('set-email').value = user.username || '';
-      }
-
-      // 3. Обработчик кнопки сохранения (заглушка, т.к. нет эндпоинта PUT)
-      document.getElementById('save-settings-btn').addEventListener('click', () => {
-        alert('Данные сохранены (визуально). Для реального сохранения нужен метод PUT /auth/me на бэкенде.');
-      });
+      loadSettingsForm(document.getElementById('settings-form'));
 
       // 4. Обработчик удаления
       document.getElementById('delete-account-btn').addEventListener('click', () => {
@@ -155,6 +151,66 @@ if (greetingEl) greetingEl.style.display = 'none';
   });
 });
 
+function fillSettingsForm(form, settings) {
+  for (const field of form.querySelectorAll('[name]')) {
+    if (field.type === 'checkbox') {
+      field.checked = settings[field.name];
+    } else {
+      field.value = settings[field.name] ?? '';
+    }
+  }
+}
+
+async function loadSettingsForm(form) {
+  const fields = form.querySelector('fieldset');
+  const message = form.querySelector('#settings-status');
+  message.textContent = 'Загрузка настроек…';
+  let savedSettings = await getMe();
+  if (!savedSettings) {
+    message.textContent = 'Не удалось загрузить настройки. Проверь соединение и открой вкладку снова.';
+    message.dataset.error = 'true';
+    return;
+  }
+
+  fillSettingsForm(form, savedSettings);
+  fields.disabled = false;
+  message.textContent = '';
+
+  form.querySelector('#cancel-settings-btn').addEventListener('click', () => {
+    fillSettingsForm(form, savedSettings);
+    message.textContent = '';
+  });
+
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (fields.disabled) return;
+
+    const values = Object.fromEntries(new FormData(form));
+    for (const checkbox of form.querySelectorAll('input[type="checkbox"]')) {
+      values[checkbox.name] = checkbox.checked;
+    }
+    if (values.username === savedSettings.username || !values.current_password) {
+      delete values.current_password;
+    }
+
+    fields.disabled = true;
+    message.dataset.error = 'false';
+    message.textContent = 'Сохранение…';
+    try {
+      savedSettings = await saveSettings(values);
+      fillSettingsForm(form, savedSettings);
+      showUserProfile(savedSettings);
+      message.textContent = 'Настройки сохранены.';
+    } catch (error) {
+      message.dataset.error = 'true';
+      message.textContent = error instanceof TypeError
+        ? 'Не удалось связаться с сервером. Попробуй ещё раз.'
+        : error.message;
+    } finally {
+      fields.disabled = false;
+    }
+  });
+}
 
 
 // ==========================================
@@ -189,12 +245,15 @@ if (overlay) {
 // 3. ЗАГРУЗКА ДАННЫХ С БЭКЕНДА
 // ==========================================
 async function updateDashboard() {
+  const balance = document.getElementById('stat-balance');
+  if (!balance) return;
+
   const stats = await loadDashboardStats();
   
-  if (stats) {
+  if (stats && balance.isConnected) {
     // Подставляем реальные данные с бэкенда в карточки
     // (Названия полей в JSON могут немного отличаться, посмотри их в Swagger)
-    document.getElementById('stat-balance').textContent = `${stats.total_balance} ₽`;
+    balance.textContent = `${stats.total_balance} ₽`;
     document.getElementById('stat-income').textContent = `+${stats.total_income} ₽`;
     document.getElementById('stat-expense').textContent = `${stats.total_expense} ₽`;
     document.getElementById('stat-saved').textContent = `${stats.saved_amount} ₽`;
@@ -305,22 +364,18 @@ if (themeBtn) {
 // ==========================================
 async function updateUserProfile() {
   const user = await getMe();
-  
-  if (user) {
-    // 1. Меняем почту в левом меню
-    const emailSpan = document.querySelector('.user-profile span');
-    if (emailSpan) emailSpan.textContent = user.username;
+  if (user) showUserProfile(user);
+}
 
-    // 2. Меняем приветствие
-    // Берем имя (если оно есть), иначе — часть почты до @
-    const displayName = user.full_name ? user.full_name.split(' ')[0] : user.username.split('@')[0];
-    
-    const greeting = document.getElementById('greeting');
-    if (greeting) {
-      // Делаем первую букву заглавной
-      const capitalized = displayName.charAt(0).toUpperCase() + displayName.slice(1);
-      greeting.textContent = `Привет, ${capitalized}!`;
-    }
+function showUserProfile(user) {
+  const emailSpan = document.querySelector('.user-profile span');
+  if (emailSpan) emailSpan.textContent = user.username;
+
+  const displayName = user.full_name ? user.full_name.split(' ')[0] : user.username.split('@')[0];
+  const greeting = document.getElementById('greeting');
+  if (greeting) {
+    const capitalized = displayName.charAt(0).toUpperCase() + displayName.slice(1);
+    greeting.textContent = `Привет, ${capitalized}!`;
   }
 }
 

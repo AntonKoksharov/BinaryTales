@@ -69,3 +69,25 @@ export async function getMe() {
     return null;
   }
 }
+
+export async function saveSettings(settings) {
+  const token = localStorage.getItem('access_token');
+  const response = await fetch(`${API_URL}/auth/me`, {
+    method: 'PUT',
+    headers: {
+      'Authorization': `Bearer ${token}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(settings)
+  });
+
+  if (response.status === 401) {
+    throw new Error('Войди в аккаунт снова, чтобы сохранить настройки.');
+  }
+
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(typeof data.detail === 'string' ? data.detail : 'Проверь данные и попробуй ещё раз.');
+  }
+  return data;
+}

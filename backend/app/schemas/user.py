@@ -1,5 +1,6 @@
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 class UserRegister(BaseModel):
@@ -26,3 +27,26 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserResponse
+
+
+class UserPreferencesFields(BaseModel):
+    phone: str = Field("", max_length=30, pattern=r"^\+?[0-9 ()-]*$")
+    currency: Literal["RUB"] = "RUB"
+    language: Literal["ru"] = "ru"
+    theme: Literal["light", "dark", "system"] = "light"
+    weekly_report: bool = True
+    limit_alerts: bool = True
+    ai_tips: bool = True
+    push_notifications: bool = False
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class UserSettingsUpdate(UserPreferencesFields):
+    username: str = Field(min_length=3, max_length=50, description="Email, используемый для входа")
+    full_name: str = Field(max_length=100)
+    current_password: str | None = Field(None, max_length=100, description="Нужен при смене email")
+
+
+class UserSettingsResponse(UserResponse, UserPreferencesFields):
+    model_config = ConfigDict(from_attributes=True)

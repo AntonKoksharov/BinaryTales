@@ -1,5 +1,5 @@
 import asyncio
-import sys
+from uuid import uuid4
 from httpx import AsyncClient, ASGITransport
 from main import app
 from app.db.session import init_db
@@ -16,19 +16,23 @@ async def run_tests():
 
         print("2. Тест регистрации пользователя...", flush=True)
         register_payload = {
-            "username": "alex01",
+            "username": f"test_{uuid4().hex}@test.ru",
             "password": "secret_password_123",
             "full_name": "Александр"
         }
         resp = await client.post("/api/v1/auth/register", json=register_payload)
-        assert resp.status_code in [201, 409], f"Register failed: {resp.text}"
+        assert resp.status_code == 201, f"Register failed: {resp.text}"
         print("-> Register OK:", resp.status_code, flush=True)
+        resp = await client.post("/api/v1/auth/register", json=register_payload)
+        assert resp.status_code == 409, f"Duplicate registration: {resp.text}"
 
         print("3. Тест авторизации (login)...", flush=True)
         login_payload = {
-            "username": "alex01",
-            "password": "secret_password_123"
+            "username": register_payload["username"],
+            "password": register_payload["password"]
         }
+        resp = await client.post("/api/v1/auth/login", json={**login_payload, "password": "wrong_password"})
+        assert resp.status_code == 401, f"Wrong password: {resp.text}"
         resp = await client.post("/api/v1/auth/login", json=login_payload)
         assert resp.status_code == 200, f"Login failed: {resp.text}"
         data = resp.json()
@@ -39,9 +43,12 @@ async def run_tests():
         headers = {"Authorization": f"Bearer {token}"}
 
         print("4. Тест получения профиля /api/v1/auth/me...", flush=True)
+        resp = await client.get("/api/v1/auth/me")
+        assert resp.status_code == 401, f"Unauthenticated profile: {resp.text}"
         resp = await client.get("/api/v1/auth/me", headers=headers)
         assert resp.status_code == 200
         user_info = resp.json()
+        assert user_info["full_name"] == register_payload["full_name"]
         print(f"-> Профиль: {user_info['username']} | Баланс: {user_info['balance']}", flush=True)
 
         print("5. Тест получения категорий...", flush=True)
@@ -82,6 +89,58 @@ async def run_tests():
         assert resp.status_code == 201
         goal_data = resp.json()
         print(f"-> Цель создана: {goal_data['title']}, прогресс: {goal_data['progress_percent']}%", flush=True)
+
+        print("9. Тест сохранения настроек...", flush=True)
+        assert user_info["theme"] == "light"
+        assert user_info["push_notifications"] is False
+        settings_payload = {
+            "username": register_payload["username"],
+            "full_name": "Новое имя",
+            "phone": "+7 (900) 123-45-67",
+            "currency": "RUB",
+            "language": "ru",
+            "theme": "dark",
+            "weekly_report": False,
+            "limit_alerts": False,
+            "ai_tips": False,
+            "push_notifications": True,
+        }
+        resp = await client.put("/api/v1/auth/me", json=settings_payload)
+        assert resp.status_code == 401, resp.text
+        resp = await client.put("/api/v1/auth/me", json=settings_payload, headers=headers)
+        assert resp.status_code == 200, resp.text
+        resp = await client.get("/api/v1/auth/me", headers=headers)
+        saved = resp.json()
+        assert all(saved[key] == value for key, value in settings_payload.items()), saved
+        assert "current_password" not in saved and "password_hash" not in saved
+
+        other_account = {**register_payload, "username": f"test_{uuid4().hex}@test.ru"}
+        resp = await client.post("/api/v1/auth/register", json=other_account)
+        assert resp.status_code == 201, resp.text
+        other_headers = {"Authorization": f"Bearer {resp.json()['access_token']}"}
+        resp = await client.get("/api/v1/auth/me", headers=other_headers)
+        assert resp.json()["theme"] == "light", resp.text
+
+        changed_email = f"test_{uuid4().hex}@test.ru"
+        changed_settings = {**settings_payload, "username": changed_email, "theme": "system"}
+        resp = await client.put("/api/v1/auth/me", json=changed_settings, headers=headers)
+        assert resp.status_code == 403, resp.text
+        changed_settings["current_password"] = register_payload["password"]
+        resp = await client.put(
+            "/api/v1/auth/me", json={**changed_settings, "username": other_account["username"]}, headers=headers
+        )
+        assert resp.status_code == 409, resp.text
+        resp = await client.get("/api/v1/auth/me", headers=headers)
+        assert resp.json()["theme"] == "dark", resp.text
+        resp = await client.put("/api/v1/auth/me", json=changed_settings, headers=headers)
+        assert resp.status_code == 200 and resp.json()["username"] == changed_email, resp.text
+        resp = await client.post("/api/v1/auth/login", json=login_payload)
+        assert resp.status_code == 401, resp.text
+        resp = await client.post("/api/v1/auth/login", json={**login_payload, "username": changed_email})
+        assert resp.status_code == 200, resp.text
+        new_headers = {"Authorization": f"Bearer {resp.json()['access_token']}"}
+        resp = await client.get("/api/v1/auth/me", headers=new_headers)
+        assert resp.json()["theme"] == "system", resp.text
 
         print("\n ВСЕ ТЕСТЫ БЭКЕНДА УСПЕШНО ПРОЙДЕНЫ! ", flush=True)
 

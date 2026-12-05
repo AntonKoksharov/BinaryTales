@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
 from app.api.deps import get_current_user
 from app.models.user import User
-from app.schemas.user import UserRegister, UserLogin, UserResponse, TokenResponse
+from app.schemas.user import TokenResponse, UserLogin, UserRegister, UserSettingsResponse, UserSettingsUpdate
 from app.services.auth_service import auth_service
 
 router = APIRouter(prefix="/auth", tags=["Аутентификация"])
@@ -38,10 +38,26 @@ async def login(
     "/me",
     summary="Профиль текущего пользователя",
     status_code=status.HTTP_200_OK,
-    response_model=UserResponse,
-    description="Возвращает данные авторизованного пользователя на основе переданного Bearer токена."
+    response_model=UserSettingsResponse,
+    description="Возвращает профиль и настройки авторизованного пользователя."
 )
 async def get_me(
-    current_user: User = Depends(get_current_user)
-) -> UserResponse:
-    return UserResponse.model_validate(current_user)
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+) -> UserSettingsResponse:
+    return await auth_service.get_settings(db, current_user)
+
+
+@router.put(
+    "/me",
+    summary="Сохранение настроек текущего пользователя",
+    status_code=status.HTTP_200_OK,
+    response_model=UserSettingsResponse,
+    description="Сохраняет профиль и предпочтения. Для смены email требуется текущий пароль."
+)
+async def update_me(
+    settings_in: UserSettingsUpdate,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+) -> UserSettingsResponse:
+    return await auth_service.update_settings(db, current_user, settings_in)

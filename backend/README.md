@@ -58,6 +58,29 @@ uvicorn main:app --reload --port 8000
 - `POST /api/v1/auth/register` — Регистрация нового пользователя (логин, пароль, имя)
 - `POST /api/v1/auth/login` — Вход в систему (возвращает JWT токен)
 - `GET /api/v1/auth/me` — Получение данных текущего пользователя
+- `PUT /api/v1/auth/me` — Сохранение профиля и предпочтений текущего пользователя
+
+Для вкладки «Настройки» используйте `GET /api/v1/auth/me` при открытии и `PUT /api/v1/auth/me` при сохранении.
+Оба запроса требуют `Authorization: Bearer <токен>`. При сохранении отправляйте все поля формы:
+
+```json
+{
+  "username": "student@example.com",
+  "full_name": "Имя пользователя",
+  "phone": "+7 (900) 123-45-67",
+  "currency": "RUB",
+  "language": "ru",
+  "theme": "system",
+  "weekly_report": true,
+  "limit_alerts": true,
+  "ai_tips": true,
+  "push_notifications": false
+}
+```
+
+Допустимые темы: `light`, `dark`, `system`. Для очистки телефона передайте пустую строку.
+Если пользователь меняет email (`username`), добавьте `current_password` в запрос. API возвращает `403`, если пароль неверен или отсутствует, и `409`, если email занят.
+После смены email пользователь входит с новым адресом. Оба метода возвращают профиль с сохранёнными настройками.
 
 ### Операции (Транзакции)
 - `GET /api/v1/transactions` — Список операций с фильтрацией по категории и типу (`expense`/`income`)

@@ -1,5 +1,33 @@
-import { loadDashboardStats, loginUser, registerUser, getMe, saveSettings } from './api.js';
+import { loadDashboardStats, loadDashboardAnalytics, loginUser, registerUser, getMe, saveSettings } from './api.js';
+import { currentMonth, monthLabel, money } from './format.js';
+import { destroyDashboardCharts, renderDashboard, showDashboardError, showDashboardLoading } from './dashboard.js';
 import { showOperations } from './operations.js';
+import { showCategories } from './categories.js';
+import { showGoals } from './goals.js';
+import { showAchievements } from './achievements.js';
+import { showKnowledge } from './knowledge.js';
+import { initNotifications } from './notifications.js';
+
+// Заголовок страницы в шапке: на дашборде — приветствие, на остальных — название раздела
+const PAGE_TITLES = {
+  operations: 'Операции',
+  import: 'Импорт выписок и файлов',
+  analytics: 'Аналитика',
+  ai: 'ИИ-Анализ',
+  categories: 'Категории',
+  discounts: 'Скидки',
+  goals: 'Финансовые цели',
+  achievements: 'Достижения и Награды',
+  knowledge: 'База знаний',
+  settings: 'Настройки'
+};
+let currentPage = 'dashboard';
+let userGreeting = '';
+
+function renderTitle() {
+  const title = document.getElementById('greeting');
+  if (title) title.textContent = currentPage === 'dashboard' ? userGreeting : (PAGE_TITLES[currentPage] || '');
+}
 
 // ==========================================
 // 1. ПЕРЕКЛЮЧЕНИЕ ВКЛАДОК
@@ -10,35 +38,61 @@ const viewDashboard = document.querySelector('#view-dashboard');
 
 const dashboardHTML = viewDashboard.innerHTML;
 let dashboardRequest = 0;
-document.getElementById('dashboard-period').textContent = new Intl.DateTimeFormat('ru-RU', {
-  month: 'long', year: 'numeric'
-}).format(new Date());
+let selectedMonth = currentMonth();
+const periodLabel = document.getElementById('dashboard-period');
+const monthInput = document.getElementById('dashboard-month');
+periodLabel.textContent = monthLabel(selectedMonth);
+monthInput.value = selectedMonth;
+
+// Выбор месяца: кнопка открывает системный календарь, данные дашборда грузятся за выбранный месяц
+document.getElementById('btn-date').addEventListener('click', () => {
+  try {
+    monthInput.showPicker();
+  } catch {
+    monthInput.focus();
+  }
+});
+monthInput.addEventListener('change', () => {
+  if (!monthInput.value) return;
+  selectedMonth = monthInput.value;
+  periodLabel.textContent = monthLabel(selectedMonth);
+  updateDashboard();
+});
+
+// Ссылка «Все операции» в карточке дашборда ведёт на вкладку «Операции»
+pageContent.addEventListener('click', (event) => {
+  if (event.target.closest('#all-operations-link')) {
+    document.querySelector('.menu-item[data-page="operations"]')?.click();
+  }
+});
 
 menuItems.forEach(item => {
   item.addEventListener('click', async () => {
     menuItems.forEach(btn => btn.classList.remove('active'));
     item.classList.add('active');
+    destroyDashboardCharts();
 
     const pageName = item.getAttribute('data-page');
-    
+    currentPage = pageName;
+    renderTitle();
+
     if (pageName === 'dashboard') {
-      const greetingEl = document.getElementById('greeting');
-if (greetingEl) greetingEl.style.display = 'none';
-      
       pageContent.innerHTML = dashboardHTML;
       updateDashboard(); 
       updateUserProfile();
     } else if (pageName === 'operations') {
-      document.getElementById('greeting').style.display = 'none';
       showOperations(pageContent, updateDashboard);
+    } else if (pageName === 'categories') {
+      showCategories(pageContent);
+    } else if (pageName === 'goals') {
+      showGoals(pageContent);
+    } else if (pageName === 'achievements') {
+      showAchievements(pageContent);
+    } else if (pageName === 'knowledge') {
+      showKnowledge(pageContent);
     } else if (pageName === 'settings') {
-      // Скрываем приветствие "Привет, Имя"
-      const greetingEl = document.getElementById('greeting');
-      if (greetingEl) greetingEl.style.display = 'none';
-
       pageContent.innerHTML = `
         <div class="settings-header">
-          <h2>Настройки</h2>
           <p>Персональные настройки. Управляйте своим профилем, безопасностью и уведомлениями</p>
         </div>
 
@@ -257,15 +311,27 @@ async function updateDashboard() {
   if (!balance) return;
 
   const request = ++dashboardRequest;
-  const stats = await loadDashboardStats();
-  
-  if (stats && balance.isConnected && request === dashboardRequest) {
+  showDashboardLoading();
+
+  const [stats, analytics] = await Promise.all([
+    loadDashboardStats(),
+    loadDashboardAnalytics(selectedMonth).catch(error => error)
+  ]);
+  if (!balance.isConnected || request !== dashboardRequest) return;
+
+  if (analytics instanceof Error) {
+    showDashboardError(analytics.message, updateDashboard);
+  } else {
+    renderDashboard(analytics);
+  }
+
+  if (stats) {
     // Подставляем реальные данные с бэкенда в карточки
     // (Названия полей в JSON могут немного отличаться, посмотри их в Swagger)
-    balance.textContent = `${stats.total_balance} ₽`;
-    document.getElementById('stat-income').textContent = `+${stats.total_income} ₽`;
-    document.getElementById('stat-expense').textContent = `${stats.total_expense} ₽`;
-    document.getElementById('stat-saved').textContent = `${stats.saved_amount} ₽`;
+    balance.textContent = money(stats.total_balance);
+    document.getElementById('stat-income').textContent = `+${money(stats.total_income)}`;
+    document.getElementById('stat-expense').textContent = money(stats.total_expense);
+    document.getElementById('stat-saved').textContent = money(stats.saved_amount);
   }
 }
 
@@ -285,6 +351,14 @@ if (!localStorage.getItem('access_token')) {
 } else {
   authModal.style.display = 'none';
 }
+
+// Токен перестал приниматься сервером — возвращаем пользователя на страницу входа
+window.addEventListener('auth-expired', () => {
+  registerView.style.display = 'none';
+  loginView.style.display = 'block';
+  document.getElementById('login-error').textContent = 'Сессия истекла. Войдите снова.';
+  authModal.style.display = 'flex';
+});
 
 // Переключение между окнами (Вход <-> Регистрация)
 document.getElementById('go-to-register').addEventListener('click', (e) => {
@@ -381,11 +455,11 @@ function showUserProfile(user) {
   if (emailSpan) emailSpan.textContent = user.username;
 
   const displayName = user.full_name ? user.full_name.split(' ')[0] : user.username.split('@')[0];
-  const greeting = document.getElementById('greeting');
-  if (greeting) {
-    const capitalized = displayName.charAt(0).toUpperCase() + displayName.slice(1);
-    greeting.textContent = `Привет, ${capitalized}!`;
-  }
+  const capitalized = displayName.charAt(0).toUpperCase() + displayName.slice(1);
+  userGreeting = `Привет, ${capitalized}!`;
+  renderTitle();
 }
+
+initNotifications();
 
 updateUserProfile();

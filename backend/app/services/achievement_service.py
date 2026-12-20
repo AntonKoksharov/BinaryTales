@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.achievement import UserAchievement
+from app.models.article import ArticleState
 from app.models.category import Category
 from app.models.goal import Goal
 from app.models.transaction import Transaction
@@ -25,6 +26,7 @@ class Award(NamedTuple):
 XP = {"bronze": 20, "silver": 40, "gold": 60, "blue": 80}
 LEVEL_SIZE = 100
 AWARDS = {
+    "reader": Award(12, "Мудрый инвестор", "Прочитать 5 разных статей", "silver", "book-open"),
     "first_goal": Award(1, "Первая копилка", "Создать первую финансовую цель", "bronze", "target"),
     "goal_reached": Award(2, "Цель достигнута", "Накопить всю сумму на одну цель", "silver", "check"),
     "savings": Award(3, "Копилка растёт", "Накопить 50 000 ₽ в целях", "silver", "trending-up"),
@@ -123,8 +125,18 @@ async def check_transactions(db: AsyncSession, user_id: int) -> Progress:
     return progress
 
 
+async def check_reading(db: AsyncSession, user_id: int) -> Progress:
+    count = await db.scalar(select(func.count()).select_from(ArticleState).where(
+        ArticleState.user_id == user_id, ArticleState.is_read.is_(True)
+    ))
+    progress = {"reader": (count, 5)}
+    await award_completed(db, user_id, progress)
+    return progress
+
+
 async def get_achievements(db: AsyncSession, user_id: int) -> AchievementsResponse:
-    progress = await check_goals(db, user_id)
+    progress = await check_reading(db, user_id)
+    progress.update(await check_goals(db, user_id))
     progress.update(await check_transactions(db, user_id))
     progress.update(await check_categories(db, user_id))
     rows = await db.execute(select(UserAchievement.code, UserAchievement.xp).where(UserAchievement.user_id == user_id))

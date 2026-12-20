@@ -3,6 +3,7 @@ from sqlalchemy import Connection, inspect, update
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from app.core.config import settings
 from app.models import Base, Category
+from app.repositories.article_repo import seed_articles
 from app.repositories.category_repo import DEFAULT_CATEGORIES, category_repo
 
 # Асинхронный движок (работает с SQLite через aiosqlite и легко переключается на asyncpg для PostgreSQL)
@@ -58,3 +59,4 @@ async def init_db() -> None:
         await conn.run_sync(update_tables)
     async with AsyncSessionLocal.begin() as db:
         await category_repo.setup_existing_users(db)
+        await seed_articles(db)

@@ -8,6 +8,8 @@ class Category(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
     user_id: Mapped[int | None] = mapped_column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=True)
+    default_name: Mapped[str | None] = mapped_column(String(50))
+    limit_set: Mapped[bool] = mapped_column(default=False)
     name: Mapped[str] = mapped_column(String(50), nullable=False)
     type: Mapped[str] = mapped_column(String(20), default="expense") # expense | income
     icon: Mapped[str] = mapped_column(String(30), default="tag")

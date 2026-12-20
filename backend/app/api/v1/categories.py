@@ -10,6 +10,7 @@ from app.models.user import User
 from app.repositories.category_repo import category_repo
 from app.schemas.category import CategoryCreate, CategoryResponse, CategoryUpdate, KeywordCreate
 from app.models.category import Category, CategoryKeyword
+from app.services.achievement_service import check_categories
 from app.services.category_rules import normalize
 from app.services.notification_service import check_limit
 
@@ -41,6 +42,7 @@ async def create_category(
     db: AsyncSession = Depends(get_db)
 ) -> CategoryResponse:
     category = await category_repo.create(db, current_user.id, cat_in)
+    await check_categories(db, current_user.id)
     return CategoryResponse.model_validate(category)
 
 
@@ -64,8 +66,11 @@ async def update_category(
 ) -> CategoryResponse:
     for field, value in changes.model_dump(exclude_unset=True).items():
         setattr(category, field, value)
+    if changes.monthly_limit is not None:
+        category.limit_set = changes.monthly_limit > 0
     await db.flush()
     if changes.monthly_limit is not None:
+        await check_categories(db, category.user_id)
         await check_limit(db, category.user_id, category, date.today())
     return CategoryResponse.model_validate(category)
 
@@ -82,6 +87,7 @@ async def delete_category(
     ).values(event_key=None))
     await db.delete(category)
     await db.flush()
+    await check_categories(db, category.user_id)
 
 
 @router.post("/{category_id}/keywords", summary="Добавить ключевое слово", status_code=201,

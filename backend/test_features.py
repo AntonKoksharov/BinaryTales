@@ -55,7 +55,8 @@ async def check_categories(client: AsyncClient, other: AsyncClient):
         response = await client.post("transactions", json=expense)
         assert response.json()["category_id"] == category_id, response.text
         notifications = (await client.get("notifications")).json()
-        assert len(notifications) == min(count, 1), notifications
+        assert [n["title"] for n in notifications if n["type"] == "achievement"] == ["Первый шаг"]
+        assert sum(n["type"] == "limit" for n in notifications) == min(count, 1), notifications
     assert (await client.delete(keywords, params=data)).json()["keywords"] == []
     assert (await client.post("transactions", json=expense)).json()["category_id"] is None
     await client.post("transactions", json={"type": "income", "amount": 600, "date": "2024-02-01"})
@@ -87,10 +88,14 @@ async def check_notifications(client: AsyncClient, other: AsyncClient, other_nam
     for _ in range(2):
         async with AsyncSessionLocal.begin() as db:
             await weekly_reports(db, monday)
-    assert (await other.get("notifications")).json() == []
+    other_items = (await other.get("notifications")).json()
+    assert [item["title"] for item in other_items] == ["Первый шаг"], other_items
     items = (await client.get("notifications")).json()
     kinds = [item["type"] for item in items]
-    assert kinds.count("achievement") == 2 and kinds.count("transaction") == 4, items
+    assert kinds.count("transaction") == 4, items
+    assert sorted(item["title"] for item in items if item["type"] == "achievement") == [
+        "Первая копилка", "Первый шаг", "Цель достигнута"
+    ]
     assert kinds.count("report") == 1 and "75.00" in items[0]["text"], items
     path = f"notifications/{items[0]['id']}/read"
     assert (await other.post(path)).status_code == 404

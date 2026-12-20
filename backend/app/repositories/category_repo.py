@@ -36,6 +36,7 @@ class CategoryRepository:
         category = Category(
             user_id=user_id,
             name=cat_in.name,
+            limit_set=cat_in.monthly_limit > 0,
             type=cat_in.type,
             icon=cat_in.icon,
             color=cat_in.color,
@@ -51,6 +52,7 @@ class CategoryRepository:
             new_cat = Category(
                 user_id=user_id,
                 name=cat["name"],
+                default_name=cat["name"],
                 type=cat["type"],
                 icon=cat["icon"],
                 color=cat["color"],

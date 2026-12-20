@@ -1,16 +1,52 @@
+from datetime import date
+from decimal import Decimal, ROUND_CEILING
+
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
 from app.api.deps import get_current_user
 from app.models.goal import Goal
 from app.models.user import User
 from app.repositories.goal_repo import goal_repo
-from app.repositories.user_repo import user_repo
-from app.schemas.goal import GoalCreate, GoalDeposit, GoalResponse
-from app.services.notification_service import notify
+from app.schemas.goal import GoalCreate, GoalDeposit, GoalResponse, GoalUpdate
+from app.services.achievement_service import check_goals
 
 router = APIRouter(prefix="/goals", tags=["Цели и копилки"])
+
+
+def goal_response(goal: Goal) -> GoalResponse:
+    today = date.today()
+    remaining = max(Decimal("0.00"), goal.target_amount - goal.current_amount)
+    achieved = remaining == 0
+    overdue = not achieved and goal.deadline is not None and goal.deadline < today
+    recommended = None
+    if achieved:
+        recommended = Decimal("0.00")
+    elif goal.deadline and not overdue:
+        months = (goal.deadline.year - today.year) * 12 + goal.deadline.month - today.month
+        if goal.deadline.day > today.day:
+            months += 1
+        recommended = (remaining / max(1, months)).quantize(Decimal("0.01"), rounding=ROUND_CEILING)
+    percent = 100.0 if achieved else min(99.9, round(float(goal.current_amount * 100 / goal.target_amount), 1))
+    return GoalResponse(
+        id=goal.id, user_id=goal.user_id, title=goal.title, icon=goal.icon,
+        target_amount=goal.target_amount, current_amount=goal.current_amount,
+        deadline=goal.deadline, monthly_payment=goal.monthly_payment, progress_percent=percent,
+        remaining_amount=remaining, recommended_monthly_payment=recommended,
+        is_achieved=achieved, is_overdue=overdue
+    )
+
+
+async def own_goal(
+    goal_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+) -> Goal:
+    goal = await goal_repo.get_by_id(db, goal_id, current_user.id)
+    if not goal:
+        raise HTTPException(404, "Цель не найдена.")
+    return goal
+
 
 @router.get(
     "",
@@ -23,21 +59,8 @@ async def get_goals(
     db: AsyncSession = Depends(get_db)
 ) -> list[GoalResponse]:
     goals = await goal_repo.get_all(db, current_user.id)
-    responses = []
-    for g in goals:
-        progress = float((g.current_amount / g.target_amount) * 100) if g.target_amount > 0 else 0.0
-        resp = GoalResponse(
-            id=g.id,
-            user_id=g.user_id,
-            title=g.title,
-            target_amount=g.target_amount,
-            current_amount=g.current_amount,
-            deadline=g.deadline,
-            monthly_payment=g.monthly_payment,
-            progress_percent=round(min(progress, 100.0), 1)
-        )
-        responses.append(resp)
-    return responses
+    return [goal_response(goal) for goal in goals]
+
 
 @router.post(
     "",
@@ -51,23 +74,35 @@ async def create_goal(
     db: AsyncSession = Depends(get_db)
 ) -> GoalResponse:
     goal = await goal_repo.create(db, current_user.id, goal_in)
-    first_id = await db.scalar(select(Goal.id).where(Goal.user_id == current_user.id).order_by(Goal.id).limit(1))
-    if first_id == goal.id:
-        await notify(db, current_user.id, "first_goal", "achievement", "Первая копилка",
-                     "Создана первая финансовая цель.")
+    await check_goals(db, current_user.id, goal)
+    return goal_response(goal)
+
+
+@router.put("/{goal_id}", summary="Изменить параметры цели", status_code=200, response_model=GoalResponse)
+async def update_goal(
+    changes: GoalUpdate,
+    goal: Goal = Depends(own_goal),
+    db: AsyncSession = Depends(get_db)
+) -> GoalResponse:
     if goal.current_amount >= goal.target_amount:
-        await goal_reached(db, goal)
-    progress = float((goal.current_amount / goal.target_amount) * 100) if goal.target_amount > 0 else 0.0
-    return GoalResponse(
-        id=goal.id,
-        user_id=goal.user_id,
-        title=goal.title,
-        target_amount=goal.target_amount,
-        current_amount=goal.current_amount,
-        deadline=goal.deadline,
-        monthly_payment=goal.monthly_payment,
-        progress_percent=round(min(progress, 100.0), 1)
-    )
+        await check_goals(db, goal.user_id)
+    for name, value in changes.model_dump().items():
+        setattr(goal, name, value)
+    await db.flush()
+    await check_goals(db, goal.user_id, goal)
+    return goal_response(goal)
+
+
+@router.delete("/{goal_id}", summary="Удалить цель и вернуть подтверждённые взносы",
+               status_code=204, response_model=None)
+async def delete_goal(
+    goal: Goal = Depends(own_goal),
+    db: AsyncSession = Depends(get_db)
+) -> None:
+    """Начальная сумма и пополнения до появления истории на баланс не зачисляются."""
+    await check_goals(db, goal.user_id)
+    await goal_repo.delete(db, goal)
+
 
 @router.post(
     "/{goal_id}/deposit",
@@ -77,35 +112,10 @@ async def create_goal(
     description="Увеличивает накопленную сумму цели и списывает средства с баланса пользователя."
 )
 async def deposit_to_goal(
-    goal_id: int,
     deposit_in: GoalDeposit,
-    current_user: User = Depends(get_current_user),
+    goal: Goal = Depends(own_goal),
     db: AsyncSession = Depends(get_db)
 ) -> GoalResponse:
-    goal = await goal_repo.get_by_id(db, goal_id, current_user.id)
-    if not goal:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Цель не найдена")
-
-    # Списываем сумму с баланса и зачисляем в копилку
-    await user_repo.update_balance(db, current_user.id, -deposit_in.amount)
-    reached = goal.current_amount >= goal.target_amount
-    updated_goal = await goal_repo.deposit(db, goal, deposit_in.amount)
-    if not reached and updated_goal.current_amount >= updated_goal.target_amount:
-        await goal_reached(db, updated_goal)
-
-    progress = float((updated_goal.current_amount / updated_goal.target_amount) * 100) if updated_goal.target_amount > 0 else 0.0
-    return GoalResponse(
-        id=updated_goal.id,
-        user_id=updated_goal.user_id,
-        title=updated_goal.title,
-        target_amount=updated_goal.target_amount,
-        current_amount=updated_goal.current_amount,
-        deadline=updated_goal.deadline,
-        monthly_payment=updated_goal.monthly_payment,
-        progress_percent=round(min(progress, 100.0), 1)
-    )
-
-
-async def goal_reached(db: AsyncSession, goal: Goal) -> None:
-    await notify(db, goal.user_id, f"goal:{goal.id}", "achievement", "Цель достигнута",
-                 f"Вы накопили {goal.target_amount:.2f} ₽ на цель «{goal.title}».")
+    await goal_repo.deposit(db, goal, deposit_in.amount)
+    await check_goals(db, goal.user_id, goal)
+    return goal_response(goal)

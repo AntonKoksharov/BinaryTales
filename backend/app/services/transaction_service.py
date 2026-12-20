@@ -11,6 +11,7 @@ from app.repositories.transaction_repo import transaction_repo
 from app.repositories.user_repo import user_repo
 from app.schemas.transaction import TransactionCreate, TransactionSummary
 from app.services.notification_service import notify, check_limit
+from app.services.achievement_service import check_transactions
 from app.services.category_rules import find_keywords
 
 class TransactionService:
@@ -35,6 +36,7 @@ class TransactionService:
                          f"Зачислено {tx.amount:.2f} ₽. {tx.description}".strip())
         elif tx.category:
             await check_limit(db, user.id, tx.category, tx.date)
+        await check_transactions(db, user.id)
         return tx
 
     async def guess_category_id(
@@ -74,6 +76,7 @@ class TransactionService:
         tx = await transaction_repo.update_category(db, tx, category_id)
         if tx.category:
             await check_limit(db, user.id, tx.category, tx.date)
+        await check_transactions(db, user.id)
         return tx
 
     async def get_summary(self, db: AsyncSession, user: User, month: date) -> TransactionSummary:

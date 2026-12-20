@@ -1,4 +1,5 @@
-from fastapi import Depends, HTTPException, status
+from datetime import date
+from fastapi import Depends, HTTPException, Query, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.security import decode_access_token
@@ -35,3 +36,12 @@ async def get_current_user(
         )
 
     return user
+
+
+async def get_month(
+    month: str | None = Query(None, pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$", description="Месяц в формате ГГГГ-ММ"),
+) -> date:
+    try:
+        return date.fromisoformat(f"{month}-01") if month else date.today()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="Укажите календарный месяц в формате ГГГГ-ММ.") from exc

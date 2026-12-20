@@ -78,12 +78,29 @@ KEYWORD_CATEGORIES = {
     for category, keywords in EXPENSE_KEYWORDS.items()
     for keyword in keywords
 }
-# Длинную фразу «метро cash carry» проверяем раньше отдельного слова «метро».
-KEYWORD_ALTERNATIVES = "|".join(re.escape(word) for word in sorted(KEYWORD_CATEGORIES, key=len, reverse=True))
-KEYWORD_PATTERN = re.compile(rf"(?<!\S)(?:{KEYWORD_ALTERNATIVES})(?!\S)")
+
+
+def normalize(text: str) -> str:
+    return " ".join(re.findall(r"[а-яa-z0-9]+", text.casefold().replace("ё", "е")))
+
+
+def find_keywords(description: str, keywords: set[str]) -> list[str]:
+    words = normalize(description).split()
+    matches = []
+    start = 0
+    while start < len(words):
+        # Сначала ищем длинную фразу, например «метро cash carry», затем «метро».
+        for end in range(len(words), start, -1):
+            phrase = " ".join(words[start:end])
+            if phrase in keywords:
+                matches.append(phrase)
+                start = end
+                break
+        else:
+            start += 1
+    return matches
 
 
 def guess_expense_category(description: str) -> str | None:
-    words = re.findall(r"[а-яa-z0-9]+", description.casefold().replace("ё", "е"))
-    matches = {KEYWORD_CATEGORIES[phrase] for phrase in KEYWORD_PATTERN.findall(" ".join(words))}
+    matches = {KEYWORD_CATEGORIES[word] for word in find_keywords(description, set(KEYWORD_CATEGORIES))}
     return next(iter(matches)) if len(matches) == 1 else None

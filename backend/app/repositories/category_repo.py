@@ -1,7 +1,10 @@
 from decimal import Decimal
 from sqlalchemy import select
+from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.models.category import Category
+from app.models.category import Category, CategoryKeyword, KeywordSetup
+from app.models.user import User
+from app.services.category_rules import EXPENSE_KEYWORDS, normalize
 from app.schemas.category import CategoryCreate
 
 DEFAULT_CATEGORIES = [
@@ -19,7 +22,9 @@ DEFAULT_CATEGORIES = [
 class CategoryRepository:
     async def get_all_by_user(self, db: AsyncSession, user_id: int) -> list[Category]:
         result = await db.execute(
-            select(Category).where((Category.user_id == user_id) | (Category.user_id.is_(None)))
+            select(Category).options(selectinload(Category.keyword_rows)).where(
+                (Category.user_id == user_id) | Category.user_id.is_(None)
+            )
         )
         return list(result.scalars().all())
 
@@ -38,7 +43,7 @@ class CategoryRepository:
         )
         db.add(category)
         await db.flush()
-        await db.refresh(category)
+        await db.refresh(category, attribute_names=["keyword_rows"])
         return category
 
     async def create_default_categories(self, db: AsyncSession, user_id: int) -> None:
@@ -53,5 +58,26 @@ class CategoryRepository:
             )
             db.add(new_cat)
         await db.flush()
+        await self.seed_keywords(db, user_id)
+
+    async def seed_keywords(self, db: AsyncSession, user_id: int) -> None:
+        categories = await db.execute(select(Category.id, Category.name).where(
+            Category.user_id == user_id, Category.type == "expense"
+        ).order_by(Category.id))
+        rows = {}
+        for category_id, name in categories:
+            for phrase in EXPENSE_KEYWORDS.get(name, ()):
+                word = normalize(phrase)
+                rows.setdefault(word, {"user_id": user_id, "category_id": category_id, "word": word})
+        if rows:
+            await db.execute(CategoryKeyword.__table__.insert(), list(rows.values()))
+        # После удаления последнего слова словарь должен остаться пустым и при перезапуске.
+        db.add(KeywordSetup(user_id=user_id))
+        await db.flush()
+
+    async def setup_existing_users(self, db: AsyncSession) -> None:
+        users = await db.scalars(select(User.id).where(User.id.not_in(select(KeywordSetup.user_id))))
+        for user_id in users:
+            await self.seed_keywords(db, user_id)
 
 category_repo = CategoryRepository()

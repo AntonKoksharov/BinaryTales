@@ -1,7 +1,8 @@
+from datetime import date
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_month
 from app.models.user import User
 from app.repositories.transaction_repo import transaction_repo
 from app.schemas.transaction import TransactionCategoryUpdate, TransactionCreate, TransactionResponse, TransactionSummary
@@ -14,13 +15,14 @@ router = APIRouter(prefix="/transactions", tags=["Операции"])
     summary="Сводные финансовые показатели пользователя",
     status_code=status.HTTP_200_OK,
     response_model=TransactionSummary,
-    description="Возвращает общий баланс и показатели за текущий календарный месяц: доходы, расходы и положительную разницу между ними."
+    description="Возвращает общий баланс и показатели за выбранный месяц (по умолчанию текущий): доходы, расходы и положительную разницу между ними."
 )
 async def get_summary(
+    month: date = Depends(get_month),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ) -> TransactionSummary:
-    return await transaction_service.get_summary(db, current_user)
+    return await transaction_service.get_summary(db, current_user, month)
 
 @router.get(
     "",

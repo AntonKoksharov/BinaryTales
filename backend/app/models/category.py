@@ -16,3 +16,24 @@ class Category(Base):
 
     user = relationship("User", back_populates="categories")
     transactions = relationship("Transaction", back_populates="category")
+
+    keyword_rows = relationship("CategoryKeyword", cascade="all, delete-orphan",
+                                order_by="CategoryKeyword.word")
+
+    @property
+    def keywords(self) -> list[str]:
+        return [row.word for row in self.keyword_rows]
+
+
+class CategoryKeyword(Base):
+    __tablename__ = "category_keywords"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    word: Mapped[str] = mapped_column(String(80), primary_key=True)
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id", ondelete="CASCADE"), index=True)
+
+
+class KeywordSetup(Base):
+    __tablename__ = "keyword_setup"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)

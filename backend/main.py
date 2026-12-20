@@ -1,15 +1,36 @@
-from contextlib import asynccontextmanager
+import asyncio
+import logging
+from datetime import date
+from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
-from app.db.session import init_db
+from app.db.session import init_db, AsyncSessionLocal
+from app.services.notification_service import weekly_reports
 from app.api.v1.router import api_v1_router
+
+
+async def report_loop():
+    while True:
+        try:
+            async with AsyncSessionLocal.begin() as db:
+                await weekly_reports(db, date.today())
+        except Exception:
+            logging.exception("Ошибка при создании еженедельных отчётов")
+        await asyncio.sleep(3600)
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Автоматически создаем таблицы в БД при старте приложения
     await init_db()
-    yield
+    reports = asyncio.create_task(report_loop())
+    try:
+        yield
+    finally:
+        reports.cancel()
+        with suppress(asyncio.CancelledError):
+            await reports
 
 app = FastAPI(
     title=settings.PROJECT_NAME,

@@ -1,9 +1,9 @@
 from datetime import date
 from decimal import Decimal
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_month
 from app.models.user import User
 from app.repositories.transaction_repo import transaction_repo
 from app.schemas.analytics import DashboardResponse
@@ -20,15 +20,10 @@ router = APIRouter(prefix="/analytics", tags=["Аналитика"])
     description="Возвращает показатели выбранного календарного месяца и пять последних операций за всё время."
 )
 async def get_dashboard_analytics(
-    month: str | None = Query(None, pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$", description="Месяц в формате ГГГГ-ММ"),
+    selected_month: date = Depends(get_month),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db)
 ) -> DashboardResponse:
-    try:
-        selected_month = date.fromisoformat(f"{month}-01") if month else date.today()
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail="Укажите календарный месяц в формате ГГГГ-ММ.") from exc
-
     return await get_dashboard(db, current_user.id, selected_month)
 
 

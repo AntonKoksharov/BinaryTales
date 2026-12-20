@@ -2,12 +2,12 @@ import datetime
 from decimal import Decimal
 from typing import Optional
 from pydantic import BaseModel, ConfigDict, Field
-from app.schemas.category import CategoryResponse
+from app.schemas.category import CategoryInfo
 
 class TransactionCreate(BaseModel):
     amount: Decimal = Field(..., gt=0, max_digits=12, decimal_places=2, description="Положительная сумма в рублях")
     type: str = Field(..., pattern="^(expense|income)$", description="Тип: expense или income")
-    category_id: Optional[int] = Field(None, description="ID категории. Пропуск включает автоподбор для расхода, null оставляет операцию без категории.")
+    category_id: Optional[int] = Field(None, description="ID категории. Пропуск включает автоподбор по описанию, null оставляет операцию без категории.")
     description: str = Field("", max_length=255, description="Описание или название заведения")
     date: Optional[datetime.date] = Field(default_factory=datetime.date.today, description="Дата операции")
 
@@ -29,7 +29,7 @@ class TransactionResponse(BaseModel):
     type: str
     description: str
     date: datetime.date
-    category: Optional[CategoryResponse] = None
+    category: Optional[CategoryInfo] = None
 
     model_config = ConfigDict(from_attributes=True)
 

@@ -2,6 +2,7 @@ from typing import AsyncGenerator
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from app.core.config import settings
 from app.models import Base
+from app.repositories.category_repo import category_repo
 
 # Асинхронный движок (работает с SQLite через aiosqlite и легко переключается на asyncpg для PostgreSQL)
 engine = create_async_engine(
@@ -32,3 +33,5 @@ async def init_db() -> None:
     """Создание всех таблиц в базе данных"""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    async with AsyncSessionLocal.begin() as db:
+        await category_repo.setup_existing_users(db)

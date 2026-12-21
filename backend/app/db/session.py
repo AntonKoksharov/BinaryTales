@@ -1,5 +1,5 @@
 from typing import AsyncGenerator
-from sqlalchemy import Connection, inspect, update
+from sqlalchemy import Connection, event, inspect, update
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from app.core.config import settings
 from app.models import Base, Category
@@ -12,6 +12,12 @@ engine = create_async_engine(
     echo=False,
     future=True
 )
+
+if engine.dialect.name == "sqlite":
+    @event.listens_for(engine.sync_engine, "connect")
+    def enable_foreign_keys(connection, _):
+        connection.execute("PRAGMA foreign_keys=ON")
+
 
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,
@@ -35,6 +41,9 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 def update_tables(conn: Connection) -> None:
     # create_all создаёт новые таблицы, но не добавляет столбцы в существующие.
     schema = inspect(conn)
+    if "session_id" not in {column["name"] for column in schema.get_columns("users")}:
+        conn.exec_driver_sql("ALTER TABLE users ADD COLUMN session_id VARCHAR(32)")
+
     goals = {column["name"] for column in schema.get_columns("goals")}
     if "icon" not in goals:
         conn.exec_driver_sql("ALTER TABLE goals ADD COLUMN icon VARCHAR(30) NOT NULL DEFAULT 'target'")

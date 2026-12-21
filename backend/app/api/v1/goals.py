@@ -86,7 +86,7 @@ async def update_goal(
 ) -> GoalResponse:
     if goal.current_amount >= goal.target_amount:
         await check_goals(db, goal.user_id)
-    for name, value in changes.model_dump().items():
+    for name, value in changes.model_dump(exclude_unset=True).items():
         setattr(goal, name, value)
     await db.flush()
     await check_goals(db, goal.user_id, goal)

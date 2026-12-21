@@ -58,6 +58,7 @@ async def own_category(
     return category
 
 
+@router.put("/{category_id}", summary="Сохранить изменения категории", status_code=200, response_model=CategoryResponse)
 @router.patch("/{category_id}", summary="Изменить категорию", status_code=200, response_model=CategoryResponse)
 async def update_category(
     changes: CategoryUpdate,
@@ -70,6 +71,7 @@ async def update_category(
         category.limit_set = changes.monthly_limit > 0
     await db.flush()
     if changes.monthly_limit is not None:
+        await db.refresh(category, attribute_names=["monthly_limit"])
         await check_categories(db, category.user_id)
         await check_limit(db, category.user_id, category, date.today())
     return CategoryResponse.model_validate(category)

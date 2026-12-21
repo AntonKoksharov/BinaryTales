@@ -48,6 +48,7 @@ async def check_categories(client: AsyncClient, other: AsyncClient):
     keywords = path + "/keywords"
     data = {"word": "Мой-Ларёк"}
     assert (await other.patch(path, json={"name": "test"})).status_code == 404
+    assert (await other.put(path, json={"name": "test"})).status_code == 404
     assert (await other.delete(path)).status_code == 404
     assert (await other.post(keywords, json=data)).status_code == 404
     assert (await client.post(keywords, json=data)).json()["keywords"] == ["мой ларек"]
@@ -59,6 +60,8 @@ async def check_categories(client: AsyncClient, other: AsyncClient):
         "name": "Киоск", "color": "#223344", "icon": "tag", "monthly_limit": 100
     })
     assert response.json()["name"] == "Киоск", response.text
+    edited = (await client.put(path, json={"color": "#112233"})).json()
+    assert edited == {**response.json(), "color": "#112233"}
 
     expense = {"description": "покупка МОЙ ЛАРЕК", "type": "expense", "amount": 100, "date": "2024-02-29"}
     assert (await other.post("transactions", json=expense)).json()["category_id"] is None

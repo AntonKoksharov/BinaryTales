@@ -35,6 +35,8 @@ async def get_current_user(
             detail="Пользователь не найден"
         )
 
+    if payload.get("sid") != user.session_id:
+        raise HTTPException(401, "Сеанс завершён. Войдите снова.")
     return user
 
 

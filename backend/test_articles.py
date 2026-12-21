@@ -4,8 +4,7 @@ from pathlib import Path
 
 from httpx import ASGITransport, AsyncClient
 
-from app.db.session import AsyncSessionLocal, engine, init_db
-from app.models.article import Article
+from app.db.session import engine, init_db
 from main import app
 from test_features import register
 
@@ -22,7 +21,7 @@ async def check(client: AsyncClient, other: AsyncClient):
     source = Path(__file__).parent / "app" / "data" / "articles.json"
     items = json.loads(source.read_text(encoding="utf-8"))
     cards = (await client.get("articles")).json()
-    assert len(cards) == len(items) == 4
+    assert len(cards) == len(items) >= 5
     for card, item in zip(cards, items):
         assert card["title"] == item["title"] and "sections" not in card
         detail = (await client.get(f"articles/{card['id']}")).json()
@@ -50,17 +49,19 @@ async def check(client: AsyncClient, other: AsyncClient):
     for _ in range(2):
         response = await client.delete(path + "/bookmark")
         assert not response.json()["is_saved"] and response.json()["is_read"]
-    for card in cards[1:]:
+    for card in cards[1:3]:
         await client.post(f"articles/{card['id']}/read")
+    award = await progress(client)
+    assert award["done"] == 3 and award["state"] == "active"
+    assert (await client.get("achievements?state=received")).json()["achievements"] == []
+    assert award in (await client.get("achievements?state=active")).json()["achievements"]
+    await client.post(f"articles/{cards[3]['id']}/read")
     award = await progress(client)
     assert award["done"] == 4 and award["total"] == 5 and award["state"] == "active"
 
-    async with AsyncSessionLocal.begin() as db:
-        test_item = dict(items[0], slug="test-only", title="Тестовая статья")
-        extra = Article(**test_item)
-        db.add(extra)
     for _ in range(2):
-        await client.post(f"articles/{extra.id}/read")
+        await client.post(f"articles/{cards[4]['id']}/read")
+    assert (await client.get("achievements?state=received")).json()["achievements"] == [await progress(client)]
     assert (await progress(client))["state"] == "received"
     assert (await client.get("achievements")).json()["score"] == 40
     alerts = (await client.get("notifications")).json()

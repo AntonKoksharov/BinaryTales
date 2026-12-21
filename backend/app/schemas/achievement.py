@@ -3,13 +3,16 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict
 
 
+AchievementState = Literal["received", "active", "locked"]
+
+
 class AchievementResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     title: str
     description: str
-    state: Literal["received", "active", "locked"]
+    state: AchievementState
     done: int
     total: int
     medal: Literal["bronze", "silver", "gold", "blue"]

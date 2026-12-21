@@ -24,10 +24,14 @@ async def check_goals(client: AsyncClient, other: AsyncClient):
     response = await client.post("goals", json={**data, "current_amount": 20})
     assert response.status_code == 201, response.text
     goal = response.json()
+    assert goal["deadline"] == (await client.get("goals")).json()[0]["deadline"] == str(deadline)
     path = f"goals/{goal['id']}"
     assert goal["icon"] == "car" and Decimal(goal["recommended_monthly_payment"]) == Decimal("10.01")
     assert not goal["is_achieved"] and not goal["is_overdue"]
     assert (await other.put(path, json=data)).status_code == 404
+    edited = (await client.put(path, json={"title": "Авто", "target_amount": "140.01"})).json()
+    assert edited["deadline"] == str(deadline) and edited["icon"] == "car"
+    assert (await client.put(path, json={**data, "deadline": None})).json()["deadline"] is None
     assert (await other.delete(path)).status_code == 404
     assert (await other.post(path + "/deposit", json={"amount": 10})).status_code == 404
     assert (await client.put(path, json={**data, "current_amount": 500})).status_code == 422

@@ -74,6 +74,44 @@ async def check_balance(client: AsyncClient):
             assert len((await client.get("transactions")).json()) == 5
 
 
+async def check_settings(client: AsyncClient):
+    profile = {"username": "name@test.ru", "full_name": "Мария"}
+    response = await client.put("auth/me", json={**profile, "theme": "dark", "weekly_report": False})
+    assert response.status_code == 200
+    await client.put("auth/me", json={**profile, "phone": "+7 (999) 123-45-67"})
+    saved = (await client.get("auth/me")).json()
+    assert saved["theme"] == "dark" and not saved["weekly_report"] and saved["phone"].startswith("+7")
+
+    data = {"current_password": "test1234", "new_password": "changed123"}
+    for password in ("test1234", "1", "я" * 37):
+        response = await client.put("auth/password", json={**data, "new_password": password})
+        assert response.status_code == 422 and isinstance(response.json()["detail"], str)
+        assert "test1234" not in response.text
+    wrong = {"current_password": "wrong"}
+    assert (await client.put("auth/password", json={**data, **wrong})).status_code == 403
+    changed = await client.put("auth/password", json=data)
+    assert changed.status_code == 200
+    assert (await client.get("auth/me")).status_code == 401
+    login = {"username": profile["username"], "password": data["current_password"]}
+    assert (await client.post("auth/login", json=login)).status_code == 401
+    login["password"] = data["new_password"]
+    assert (await client.post("auth/login", json=login)).status_code == 200
+    client.headers["Authorization"] = "Bearer " + changed.json()["access_token"]
+    assert (await client.request("DELETE", "auth/me", json=wrong)).status_code == 403
+    assert (await client.get("auth/me")).json() == saved
+    confirm = {"current_password": data["new_password"]}
+    assert (await client.request("DELETE", "auth/me", json=confirm)).status_code == 204
+    assert (await client.post("auth/login", json=login)).status_code == 401
+    new = await client.post("auth/register", json=login)
+    assert new.status_code == 201
+    assert (await client.get("auth/me")).status_code == 401
+    client.headers["Authorization"] = "Bearer " + new.json()["access_token"]
+    assert (await client.get("auth/me")).json()["theme"] == "light"
+    for path in ("transactions", "notifications", "goals", "imports"):
+        assert (await client.get(path)).json() == []
+    assert (await client.get("achievements")).json()["score"] == 0
+
+
 async def main():
     if engine.url.database != ":memory:":
         raise RuntimeError("Для тестов задайте DATABASE_URL=sqlite+aiosqlite:///:memory:")
@@ -81,6 +119,7 @@ async def main():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test/api/v1/") as client:
         await check_registration(client)
         await check_balance(client)
+        await check_settings(client)
     print("Регистрация, имя, баланс и переходы по уведомлениям проверены.")
 
 

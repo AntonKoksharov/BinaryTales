@@ -44,15 +44,19 @@ class UserRepository:
 
     async def save_preferences(
         self, db: AsyncSession, user_id: int, values: UserPreferencesFields
-    ) -> None:
+    ) -> UserPreferences:
         preferences = await self.get_preferences(db, user_id)
-        fields = values.model_dump()
+        fields = values.model_dump(
+            include=set(UserPreferencesFields.model_fields), exclude_unset=preferences is not None
+        )
         if preferences is None:
-            db.add(UserPreferences(user_id=user_id, **fields))
+            preferences = UserPreferences(user_id=user_id, **fields)
+            db.add(preferences)
         else:
             for name, value in fields.items():
                 setattr(preferences, name, value)
 
         await db.flush()
+        return preferences
 
 user_repo = UserRepository()

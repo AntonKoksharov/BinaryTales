@@ -17,6 +17,14 @@ class UserRegister(BaseModel):
     password: str = Field(..., min_length=MIN_PASSWORD_LENGTH, max_length=72, description="Не менее 8 символов, до 72 байт в UTF-8")
     full_name: str = Field("", max_length=100, description="Имя пользователя")
 
+class AccountConfirmation(BaseModel):
+    current_password: str = Field(min_length=1, max_length=72)
+
+
+class PasswordChange(AccountConfirmation):
+    new_password: str = Field(min_length=MIN_PASSWORD_LENGTH, max_length=72)
+
+
 class UserLogin(BaseModel):
     username: str = Field(..., description="Логин")
     password: str = Field(..., description="Пароль")

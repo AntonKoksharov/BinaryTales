@@ -47,12 +47,16 @@ app = FastAPI(
 
 @app.exception_handler(RequestValidationError)
 async def auth_validation_error(request: Request, exc: RequestValidationError):
-    if request.url.path not in (f"{settings.API_V1_PREFIX}/auth/register", f"{settings.API_V1_PREFIX}/auth/login"):
+    if not request.url.path.startswith(f"{settings.API_V1_PREFIX}/auth/"):
         return await request_validation_exception_handler(request, exc)
 
     error = exc.errors()[0]
     field = error["loc"][-1]
-    if field == "password":
+    if field == "current_password":
+        message = "Укажите текущий пароль."
+    elif field == "phone":
+        message = "Проверьте номер телефона. Допустимы цифры, пробелы, скобки, дефис и плюс в начале."
+    elif field in ("password", "new_password"):
         if error["type"] == "string_too_short":
             message = f"Пароль должен содержать не менее {MIN_PASSWORD_LENGTH} символов."
         elif error["type"] == "string_too_long":

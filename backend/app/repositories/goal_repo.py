@@ -4,7 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import select, update, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.goal import Goal, GoalContribution
-from app.models.user import User
+from app.repositories.user_repo import user_repo
 from app.schemas.goal import GoalCreate
 
 class GoalRepository:
@@ -41,11 +41,7 @@ class GoalRepository:
         if not result.rowcount:
             raise HTTPException(409, "Цель удалена или превышена допустимая сумма.")
 
-        debit = await db.execute(update(User).where(
-            User.id == goal.user_id, User.balance >= amount
-        ).values(balance=func.round(User.balance - amount, 2)))
-        if not debit.rowcount:
-            raise HTTPException(409, "Недостаточно денег на балансе.")
+        await user_repo.update_balance(db, goal.user_id, -amount)
         db.add(GoalContribution(goal_id=goal.id, amount=amount))
         await db.flush()
         await db.refresh(goal)
@@ -63,11 +59,7 @@ class GoalRepository:
             GoalContribution.goal_id == goal.id
         ))
         if refund:
-            credit = await db.execute(update(User).where(
-                User.id == goal.user_id, User.balance <= Decimal("9999999999.99") - refund
-            ).values(balance=func.round(User.balance + refund, 2)))
-            if not credit.rowcount:
-                raise HTTPException(409, "После возврата будет превышен допустимый баланс.")
+            await user_repo.update_balance(db, goal.user_id, refund)
 
 
 goal_repo = GoalRepository()

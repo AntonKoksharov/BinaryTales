@@ -4,7 +4,8 @@ from decimal import Decimal
 from uuid import uuid4
 from httpx import AsyncClient, ASGITransport
 from main import app
-from app.db.session import init_db
+from app.db.session import engine, init_db
+from test_features import fund_test_user
 
 
 async def check_dashboard(client: AsyncClient, headers: dict[str, str], other_headers: dict[str, str]):
@@ -70,6 +71,8 @@ async def check_dashboard(client: AsyncClient, headers: dict[str, str], other_he
 
 
 async def run_tests():
+    if engine.url.database != ":memory:":
+        raise RuntimeError("Для тестов задайте DATABASE_URL=sqlite+aiosqlite:///:memory:")
     print("Инициализация таблиц БД...", flush=True)
     await init_db()
 
@@ -87,6 +90,7 @@ async def run_tests():
         }
         resp = await client.post("/api/v1/auth/register", json=register_payload)
         assert resp.status_code == 201, f"Register failed: {resp.text}"
+        await fund_test_user(resp.json()["user"]["id"])
         print("-> Register OK:", resp.status_code, flush=True)
         resp = await client.post("/api/v1/auth/register", json=register_payload)
         assert resp.status_code == 409, f"Duplicate registration: {resp.text}"
@@ -203,6 +207,7 @@ async def run_tests():
         other_account = {**register_payload, "username": f"test_{uuid4().hex}@test.ru"}
         resp = await client.post("/api/v1/auth/register", json=other_account)
         assert resp.status_code == 201, resp.text
+        await fund_test_user(resp.json()["user"]["id"])
         other_headers = {"Authorization": f"Bearer {resp.json()['access_token']}"}
         resp = await client.get("/api/v1/auth/me", headers=other_headers)
         assert resp.json()["theme"] == "light", resp.text

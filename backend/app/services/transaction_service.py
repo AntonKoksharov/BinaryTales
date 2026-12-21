@@ -27,9 +27,9 @@ class TransactionService:
         else:
             await self.check_category(db, user.id, tx_in.type, tx_in.category_id)
 
-        tx = await transaction_repo.create(db, user.id, tx_in)
         delta = tx_in.amount if tx_in.type == "income" else -tx_in.amount
         await user_repo.update_balance(db, user.id, delta)
+        tx = await transaction_repo.create(db, user.id, tx_in)
 
         if tx.type == "income":
             await notify(db, user.id, f"income:{tx.id}", "transaction", "Поступление средств",

@@ -12,10 +12,21 @@ from app.services.notification_service import weekly_reports
 from main import app
 
 
-async def register(client: AsyncClient) -> str:
+async def fund_test_user(user_id: int) -> None:
+    if engine.url.database != ":memory:":
+        raise RuntimeError("Тестовый баланс доступен только в памяти.")
+    async with AsyncSessionLocal.begin() as db:
+        user = await db.get(User, user_id)
+        user.balance = Decimal("30000.00")
+
+
+async def register(client: AsyncClient, *, funded: bool = False) -> str:
     name = f"{uuid4().hex}@test.ru"
     response = await client.post("auth/register", json={"username": name, "password": "test1234"})
     assert response.status_code == 201, response.text
+    assert Decimal(response.json()["user"]["balance"]) == 0
+    if funded:
+        await fund_test_user(response.json()["user"]["id"])
     client.headers["Authorization"] = "Bearer " + response.json()["access_token"]
     return name
 
@@ -57,6 +68,10 @@ async def check_categories(client: AsyncClient, other: AsyncClient):
         notifications = (await client.get("notifications")).json()
         assert [n["title"] for n in notifications if n["type"] == "achievement"] == ["Первый шаг"]
         assert sum(n["type"] == "limit" for n in notifications) == min(count, 1), notifications
+        if count:
+            target = next(n["target"] for n in notifications if n["type"] == "limit")
+            assert target["page"] == "categories" and target["id"] == category_id
+            assert target["date_from"] == "2024-02-01" and target["date_to"] == "2024-02-29"
     assert (await client.delete(keywords, params=data)).json()["keywords"] == []
     assert (await client.post("transactions", json=expense)).json()["category_id"] is None
     await client.post("transactions", json={"type": "income", "amount": 600, "date": "2024-02-01"})
@@ -92,6 +107,12 @@ async def check_notifications(client: AsyncClient, other: AsyncClient, other_nam
     assert [item["title"] for item in other_items] == ["Первый шаг"], other_items
     items = (await client.get("notifications")).json()
     kinds = [item["type"] for item in items]
+    targets = {item["type"]: item["target"] for item in items}
+    assert targets["limit"]["id"] is None
+    assert targets["report"]["page"] == "analytics"
+    assert targets["report"]["date_from"] == str(monday - timedelta(days=7))
+    assert targets["report"]["date_to"] == str(monday - timedelta(days=1))
+    assert targets["achievement"]["page"] == "achievements"
     assert kinds.count("transaction") == 4, items
     assert sorted(item["title"] for item in items if item["type"] == "achievement") == [
         "Первая копилка", "Первый шаг", "Цель достигнута"
@@ -127,8 +148,8 @@ async def main():
         AsyncClient(transport=ASGITransport(app=app), base_url=url) as other
     ):
         assert (await client.get("notifications")).status_code == 401
-        await register(client)
-        other_name = await register(other)
+        await register(client, funded=True)
+        other_name = await register(other, funded=True)
         await check_categories(client, other)
         await check_notifications(client, other, other_name)
     print("Сводка, категории, ключевые слова и уведомления проверены.")

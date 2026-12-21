@@ -1,5 +1,6 @@
 from decimal import Decimal
-from sqlalchemy import select, update
+from fastapi import HTTPException
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.user import User
 from app.models.user_preferences import UserPreferences
@@ -15,12 +16,13 @@ class UserRepository:
         return result.scalar_one_or_none()
 
     async def create(self, db: AsyncSession, user_in: UserRegister, password_hash: str) -> User:
+        name = user_in.full_name.strip()
+        if "@" in user_in.username and name.casefold() == user_in.username.casefold():
+            name = ""
         user = User(
             username=user_in.username,
             password_hash=password_hash,
-            full_name=user_in.full_name,
-            balance=Decimal("125450.00"),
-            monthly_income=Decimal("80000.00")
+            full_name=name
         )
         db.add(user)
         await db.flush()
@@ -28,7 +30,14 @@ class UserRepository:
         return user
 
     async def update_balance(self, db: AsyncSession, user_id: int, delta: Decimal) -> None:
-        await db.execute(update(User).where(User.id == user_id).values(balance=User.balance + delta))
+        # Проверяем остаток в самом UPDATE, чтобы два одновременных расхода не ушли в минус.
+        balance = func.round(User.balance + delta, 2)
+        condition = balance >= 0 if delta < 0 else balance <= Decimal("9999999999.99")
+        result = await db.execute(update(User).where(User.id == user_id, condition).values(balance=balance))
+        if not result.rowcount:
+            if delta < 0:
+                raise HTTPException(409, "Недостаточно средств на балансе.")
+            raise HTTPException(409, "Превышен допустимый баланс.")
 
     async def get_preferences(self, db: AsyncSession, user_id: int) -> UserPreferences | None:
         return await db.get(UserPreferences, user_id)

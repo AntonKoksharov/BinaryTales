@@ -99,7 +99,7 @@ async def main():
         AsyncClient(transport=ASGITransport(app=app), base_url=url) as other
     ):
         assert (await client.get("achievements")).status_code == 401
-        await register(client)
+        await register(client, funded=True)
         await register(other)
         await check_goals(client, other)
         await check_awards(client, other)

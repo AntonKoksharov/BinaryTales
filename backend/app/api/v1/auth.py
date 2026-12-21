@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.session import get_db
 from app.api.deps import get_current_user
 from app.models.user import User
-from app.schemas.user import TokenResponse, UserLogin, UserRegister, UserSettingsResponse, UserSettingsUpdate
+from app.schemas.user import AuthError, TokenResponse, UserLogin, UserRegister, UserSettingsResponse, UserSettingsUpdate
 from app.services.auth_service import auth_service
 
 router = APIRouter(prefix="/auth", tags=["Аутентификация"])
@@ -13,6 +13,7 @@ router = APIRouter(prefix="/auth", tags=["Аутентификация"])
     summary="Регистрация нового пользователя",
     status_code=status.HTTP_201_CREATED,
     response_model=TokenResponse,
+    responses={422: {"model": AuthError, "description": "Ошибка заполнения формы"}},
     description="Создает пользователя с хэшированием пароля через bcrypt и выдает JWT-токен на 7 дней."
 )
 async def register(
@@ -26,6 +27,7 @@ async def register(
     summary="Вход в систему",
     status_code=status.HTTP_200_OK,
     response_model=TokenResponse,
+    responses={422: {"model": AuthError, "description": "Ошибка заполнения формы"}},
     description="Проверяет логин и пароль, возвращает токен доступа и данные пользователя."
 )
 async def login(

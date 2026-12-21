@@ -3,13 +3,14 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import HTTPException
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.category import Category, CategoryKeyword
 from app.models.statement import Statement, StatementTransaction
 from app.models.transaction import Transaction
 from app.models.user import User
+from app.repositories.user_repo import user_repo
 from app.schemas.statement import StatementRow
 from app.services.achievement_service import award_completed, check_transactions
 from app.services.category_rules import find_keywords
@@ -86,16 +87,6 @@ async def claim(db: AsyncSession, user_id: int, batch_id: str, action: str) -> S
     return batch
 
 
-async def change_balance(db: AsyncSession, user_id: int, delta: Decimal) -> None:
-    limit = Decimal("9999999999.99")
-    value = func.round(User.balance + delta, 2)
-    result = await db.execute(update(User).where(
-        User.id == user_id, value.between(-limit, limit)
-    ).values(balance=value))
-    if not result.rowcount:
-        raise HTTPException(409, "Сумма выходит за допустимые границы баланса.")
-
-
 async def confirm(db: AsyncSession, user_id: int, batch_id: str, excluded: set[int]) -> Statement:
     batch = await claim(db, user_id, batch_id, "confirm")
     if batch.created_at.replace(tzinfo=timezone.utc) < datetime.now(timezone.utc) - PREVIEW_TTL:
@@ -127,7 +118,7 @@ async def confirm(db: AsyncSession, user_id: int, batch_id: str, excluded: set[i
         ))
 
     set_totals(batch, selected)
-    await change_balance(db, user_id, batch.income - batch.expense)
+    await user_repo.update_balance(db, user_id, batch.income - batch.expense)
     batch.status = "confirmed"
     batch.rows = []
     db.add_all(operations)
@@ -157,6 +148,6 @@ async def cancel(db: AsyncSession, user_id: int, batch_id: str) -> None:
         ))
         if removed.rowcount != batch.count:
             raise HTTPException(409, "Не удалось отменить импорт полностью.")
-        await change_balance(db, user_id, batch.expense - batch.income)
+        await user_repo.update_balance(db, user_id, batch.expense - batch.income)
         batch.status = "cancelled"
     await db.flush()

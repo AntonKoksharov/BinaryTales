@@ -47,6 +47,8 @@ class AuthService:
         return UserSettingsResponse(**UserResponse.model_validate(user).model_dump(), **values.model_dump())
 
     async def register(self, db: AsyncSession, user_in: UserRegister) -> TokenResponse:
+        if len(user_in.password.encode("utf-8")) > 72:
+            raise HTTPException(422, "Пароль слишком длинный. Допустимо до 72 байт в UTF-8.")
         existing = await user_repo.get_by_username(db, user_in.username)
         if existing:
             raise HTTPException(
@@ -69,7 +71,8 @@ class AuthService:
 
     async def authenticate(self, db: AsyncSession, login_in: UserLogin) -> TokenResponse:
         user = await user_repo.get_by_username(db, login_in.username)
-        if not user or not verify_password(login_in.password, user.password_hash):
+        if (not user or len(login_in.password.encode("utf-8")) > 72
+                or not verify_password(login_in.password, user.password_hash)):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Неверный логин или пароль"

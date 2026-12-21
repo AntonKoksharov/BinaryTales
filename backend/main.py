@@ -2,9 +2,13 @@ import asyncio
 import logging
 from datetime import date
 from contextlib import asynccontextmanager, suppress
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
+from app.schemas.user import MIN_PASSWORD_LENGTH
 from app.db.session import init_db, AsyncSessionLocal
 from app.services.import_service import clear_previews
 from app.services.notification_service import weekly_reports
@@ -40,6 +44,29 @@ app = FastAPI(
     description="Бэкенд REST API интеллектуальной платформы личных финансов «ФинСмарт».",
     lifespan=lifespan
 )
+
+@app.exception_handler(RequestValidationError)
+async def auth_validation_error(request: Request, exc: RequestValidationError):
+    if request.url.path not in (f"{settings.API_V1_PREFIX}/auth/register", f"{settings.API_V1_PREFIX}/auth/login"):
+        return await request_validation_exception_handler(request, exc)
+
+    error = exc.errors()[0]
+    field = error["loc"][-1]
+    if field == "password":
+        if error["type"] == "string_too_short":
+            message = f"Пароль должен содержать не менее {MIN_PASSWORD_LENGTH} символов."
+        elif error["type"] == "string_too_long":
+            message = "Пароль слишком длинный. Допустимо до 72 байт в UTF-8."
+        else:
+            message = "Введите пароль."
+    elif field == "username":
+        message = "Введите логин длиной от 3 до 50 символов."
+    elif field == "full_name":
+        message = "Имя должно быть строкой длиной до 100 символов."
+    else:
+        message = "Проверьте данные формы."
+    return JSONResponse(status_code=422, content={"detail": message})
+
 
 # Разрешаем CORS, чтобы запросы от фронтенда (HTML/JS) не блокировались браузером
 app.add_middleware(

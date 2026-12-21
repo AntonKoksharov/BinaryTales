@@ -12,7 +12,7 @@ class User(Base):
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     full_name: Mapped[str] = mapped_column(String(100), default="")
     role: Mapped[str] = mapped_column(String(20), default="user")
-    balance: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("125450.00"))
+    balance: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"))
     monthly_income: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("80000.00"))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=lambda: datetime.now(timezone.utc))
 

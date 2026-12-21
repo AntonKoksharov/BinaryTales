@@ -6,5 +6,6 @@ from app.models.goal import Goal, GoalContribution
 from app.models.achievement import UserAchievement
 from app.models.user_preferences import UserPreferences
 from app.models.notification import Notification
+from app.models.statement import Statement, StatementTransaction
 
-__all__ = ["UserAchievement", "GoalContribution", "Notification", "Base", "User", "Category", "Transaction", "Goal", "UserPreferences"]
+__all__ = ["Statement", "StatementTransaction", "UserAchievement", "GoalContribution", "Notification", "Base", "User", "Category", "Transaction", "Goal", "UserPreferences"]

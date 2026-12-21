@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.db.session import init_db, AsyncSessionLocal
+from app.services.import_service import clear_previews
 from app.services.notification_service import weekly_reports
 from app.api.v1.router import api_v1_router
 
@@ -14,9 +15,10 @@ async def report_loop():
     while True:
         try:
             async with AsyncSessionLocal.begin() as db:
+                await clear_previews(db)
                 await weekly_reports(db, date.today())
         except Exception:
-            logging.exception("Ошибка при создании еженедельных отчётов")
+            logging.exception("Ошибка очистки предпросмотров или создания еженедельных отчётов")
         await asyncio.sleep(3600)
 
 

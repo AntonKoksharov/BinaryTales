@@ -10,6 +10,7 @@ from app.models.article import ArticleState
 from app.models.category import Category
 from app.models.goal import Goal
 from app.models.transaction import Transaction
+from app.models.statement import Statement
 from app.models.user import User
 from app.schemas.achievement import AchievementResponse, AchievementsResponse
 from app.services.notification_service import notify
@@ -36,6 +37,7 @@ AWARDS = {
     "economy": Award(7, "Суперэконом", "Сберечь более 10 000 ₽ за завершённый месяц", "gold", "dollar-sign"),
     "cafe": Award(8, "Отказ от лишнего", "Неделя без трат в категории «Кафе и рестораны»", "blue", "ban"),
     "planner": Award(9, "Планировщик", "Задать свои лимиты для всех категорий расходов", "silver", "sliders"),
+    "import": Award(11, "Импортёр", "Загрузить первую банковскую выписку", "silver", "check"),
     "organizer": Award(10, "Организатор", "Создать 5 своих категорий", "bronze", "tag"),
 }
 
@@ -139,6 +141,10 @@ async def get_achievements(db: AsyncSession, user_id: int) -> AchievementsRespon
     progress.update(await check_goals(db, user_id))
     progress.update(await check_transactions(db, user_id))
     progress.update(await check_categories(db, user_id))
+    imported = await db.scalar(select(Statement.id).where(
+        Statement.user_id == user_id, Statement.status == "confirmed"
+    ).limit(1))
+    progress["import"] = (int(imported is not None), 1)
     rows = await db.execute(select(UserAchievement.code, UserAchievement.xp).where(UserAchievement.user_id == user_id))
     received = dict(rows.all())
     items = []

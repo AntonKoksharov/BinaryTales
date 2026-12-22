@@ -42,6 +42,8 @@ export const CATEGORY_ICONS = [
   'dollar-sign', 'send', 'laptop', 'trending-up', 'shield', 'book-open', 'star', 'umbrella'
 ];
 
+export const hasIcon = (name) => Object.prototype.hasOwnProperty.call(PATHS, name);
+
 export function iconMarkup(name) {
   return PATHS[name] || PATHS.tag;
 }

@@ -1712,3 +1712,22 @@ input:checked + .slider:before { transform: translateX(20px); }
   .editor-row { grid-template-columns: 1fr; }
   .health-card { gap: 20px; }
 }
+
+/* Счётчик ключевых слов в списке категорий, статус в панели уведомлений */
+.cat-count { font-size: 12px; color: #6B7280; white-space: nowrap; margin-right: 8px; }
+.notif-status { margin: 0 16px 8px; font-size: 12px; color: #4B5563; }
+.notif-status[data-error="true"] { color: #B91C1C; }
+.notif-link:disabled { opacity: 0.45; cursor: default; text-decoration: none; }
+.cat-row-main .cat-name { flex: 1; min-width: 0; text-align: left; }
+
+/* Цели и достижения: данные с сервера */
+.goal-actions { margin-left: auto; display: flex; gap: 2px; }
+.goal-meta { list-style: none; display: grid; gap: 4px; font-size: 12px; color: #4B5563; margin: 2px 0 0; }
+.goal-meta .overdue { color: #B91C1C; }
+.goal-meta .reached { color: #187747; font-weight: 600; }
+.goal-foot { justify-content: flex-end; }
+.goal-foot:empty { display: none; }
+.ach-xp { font-size: 11px; font-weight: 600; color: #005BFF; }
+.ach-card.locked .ach-xp { color: #9CA3AF; }
+.ach-status { font-size: 11px; color: #4B5563; }
+.ach-card.received .ach-status { color: #187747; }

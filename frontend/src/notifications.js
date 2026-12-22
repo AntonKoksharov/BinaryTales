@@ -1,14 +1,6 @@
+import { loadNotifications, markNotificationRead, markAllNotificationsRead } from './api.js';
 import { icon } from './icons.js';
 import { el } from './dom.js';
-
-// Пока уведомлений нет на бэкенде — демонстрационные данные. Когда появится API,
-// достаточно передать список в setNotifications().
-let notifications = [
-  { id: 1, type: 'achievement', title: 'Новое достижение!', text: 'Суперэконом: вы сэкономили более 10 000 ₽ за месяц', time: '2 часа назад', read: false },
-  { id: 2, type: 'transaction', title: 'Входящая транзакция', text: 'Зарплата: +65 000 ₽', time: 'Вчера, 10:24', read: false },
-  { id: 3, type: 'limit', title: 'Лимит почти исчерпан', text: 'Кафе и рестораны: потрачено 90% месячного лимита', time: '2 дня назад', read: true },
-  { id: 4, type: 'report', title: 'Еженедельный отчёт', text: 'Отчёт за прошедшую неделю готов к просмотру', time: '3 дня назад', read: true }
-];
 
 const TYPE_ICONS = {
   achievement: 'award',
@@ -17,45 +9,132 @@ const TYPE_ICONS = {
   report: 'file-text'
 };
 
+const timeFormat = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
+const dateFormat = new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+
+let notifications = [];
 let filter = 'all';
+let statusText = '';
+let statusError = false;
+let loadId = 0;
+let markingAll = false;
+const marking = new Set();
+
 let button;
 let panel;
 let dot;
 let list;
 let tabs;
+let status;
+let markAllButton;
+
+// created_at приходит в UTC — показываем в местном времени
+function formatTime(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const time = timeFormat.format(date);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+  if (date.toDateString() === today.toDateString()) return `Сегодня, ${time}`;
+  if (date.toDateString() === yesterday.toDateString()) return `Вчера, ${time}`;
+  return `${dateFormat.format(date)}, ${time}`;
+}
+
+function setStatus(text, error = false) {
+  statusText = text;
+  statusError = error;
+}
 
 export function setNotifications(items) {
   notifications = items;
   render();
 }
 
+// При выходе из аккаунта или просроченной сессии список очищаем
+export function clearNotifications() {
+  loadId += 1;
+  setStatus('');
+  setNotifications([]);
+}
+
+export async function refreshNotifications() {
+  if (!localStorage.getItem('access_token')) return;
+  const id = ++loadId;
+  try {
+    const items = await loadNotifications();
+    if (id !== loadId) return;
+    setStatus('');
+    setNotifications(items);
+  } catch (error) {
+    if (id !== loadId) return;
+    setStatus(error.message, true);
+    render();
+  }
+}
+
+async function markRead(notification) {
+  if (notification.is_read || marking.has(notification.id)) return;
+  marking.add(notification.id);
+  try {
+    const updated = await markNotificationRead(notification.id);
+    notifications = notifications.map(item => (item.id === updated.id ? updated : item));
+    setStatus('');
+  } catch (error) {
+    // статус не меняем, пока сервер не подтвердил
+    setStatus(error.message, true);
+  } finally {
+    marking.delete(notification.id);
+    render();
+  }
+}
+
+async function markAllRead() {
+  if (markingAll) return;
+  markingAll = true;
+  render();
+  try {
+    await markAllNotificationsRead();
+    notifications = notifications.map(item => ({ ...item, is_read: true }));
+    setStatus('');
+  } catch (error) {
+    setStatus(error.message, true);
+  } finally {
+    markingAll = false;
+    render();
+  }
+}
+
 function item(notification) {
-  const row = el('li', `notif-item${notification.read ? '' : ' unread'}`);
+  const row = el('li', `notif-item${notification.is_read ? '' : ' unread'}`);
   const badge = el('span', `notif-icon ${notification.type}`);
   const body = el('span', 'notif-body');
   badge.append(icon(TYPE_ICONS[notification.type] || 'bell', 18));
   body.append(
     el('strong', 'notif-title', notification.title),
     el('span', 'notif-text', notification.text),
-    el('small', 'notif-time', notification.time)
+    el('small', 'notif-time', formatTime(notification.created_at))
   );
   row.append(badge, body);
-  if (!notification.read) row.append(el('span', 'notif-unread-dot'));
-  row.addEventListener('click', () => {
-    notification.read = true;
-    render();
-  });
+  if (!notification.is_read) row.append(el('span', 'notif-unread-dot'));
+  row.addEventListener('click', () => markRead(notification));
   return row;
 }
 
 function render() {
-  const unread = notifications.filter(n => !n.read);
+  if (!list) return;
+  const unread = notifications.filter(n => !n.is_read);
   dot.hidden = unread.length === 0;
   button.setAttribute('aria-label', unread.length ? `Уведомления: непрочитанных ${unread.length}` : 'Уведомления');
+  markAllButton.disabled = markingAll || unread.length === 0;
 
   for (const tab of tabs.querySelectorAll('[data-filter]')) {
     tab.classList.toggle('active', tab.dataset.filter === filter);
   }
+
+  status.textContent = statusText;
+  status.dataset.error = String(statusError);
+  status.hidden = !statusText;
 
   const visible = filter === 'unread' ? unread : notifications;
   list.replaceChildren(...visible.map(item));
@@ -67,6 +146,7 @@ function render() {
 function setOpen(open) {
   panel.hidden = !open;
   button.setAttribute('aria-expanded', String(open));
+  if (open) refreshNotifications();
 }
 
 export function initNotifications() {
@@ -76,9 +156,9 @@ export function initNotifications() {
   if (!button || !panel) return;
 
   const header = el('div', 'notif-header');
-  const markAll = el('button', 'notif-link', 'Прочитать все');
-  markAll.type = 'button';
-  header.append(el('h3', 'notif-heading', 'Уведомления'), markAll);
+  markAllButton = el('button', 'notif-link', 'Прочитать все');
+  markAllButton.type = 'button';
+  header.append(el('h3', 'notif-heading', 'Уведомления'), markAllButton);
 
   tabs = el('div', 'notif-tabs');
   for (const [key, label] of [['all', 'Все'], ['unread', 'Непрочитанные']]) {
@@ -92,13 +172,13 @@ export function initNotifications() {
     tabs.append(tab);
   }
 
+  status = el('p', 'notif-status');
+  status.setAttribute('role', 'status');
+  status.hidden = true;
   list = el('ul', 'notif-list');
-  panel.replaceChildren(header, tabs, list);
+  panel.replaceChildren(header, tabs, status, list);
 
-  markAll.addEventListener('click', () => {
-    notifications.forEach(n => { n.read = true; });
-    render();
-  });
+  markAllButton.addEventListener('click', markAllRead);
   button.addEventListener('click', (event) => {
     event.stopPropagation();
     setOpen(panel.hidden);
@@ -112,5 +192,6 @@ export function initNotifications() {
       button.focus();
     }
   });
+  window.addEventListener('auth-expired', clearNotifications);
   render();
 }

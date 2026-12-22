@@ -6,7 +6,7 @@ import { showCategories } from './categories.js';
 import { showGoals } from './goals.js';
 import { showAchievements } from './achievements.js';
 import { showKnowledge } from './knowledge.js';
-import { initNotifications } from './notifications.js';
+import { initNotifications, refreshNotifications } from './notifications.js';
 
 // Заголовок страницы в шапке: на дашборде — приветствие, на остальных — название раздела
 const PAGE_TITLES = {
@@ -314,7 +314,7 @@ async function updateDashboard() {
   showDashboardLoading();
 
   const [stats, analytics] = await Promise.all([
-    loadDashboardStats(),
+    loadDashboardStats(selectedMonth),
     loadDashboardAnalytics(selectedMonth).catch(error => error)
   ]);
   if (!balance.isConnected || request !== dashboardRequest) return;
@@ -447,7 +447,10 @@ if (themeBtn) {
 // ==========================================
 async function updateUserProfile() {
   const user = await getMe();
-  if (user) showUserProfile(user);
+  if (user) {
+    showUserProfile(user);
+    refreshNotifications();
+  }
 }
 
 function showUserProfile(user) {

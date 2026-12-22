@@ -1,7 +1,11 @@
-import { loadGoals, createGoal, depositToGoal } from './api.js';
-import { icon } from './icons.js';
+import { loadGoals, createGoal, updateGoal, deleteGoal, depositToGoal } from './api.js';
+import { icon, hasIcon } from './icons.js';
 import { el } from './dom.js';
-import { money } from './format.js';
+import { money, formatDate } from './format.js';
+import { refreshNotifications } from './notifications.js';
+
+// Иконки, которые принимает бэкенд (добавь сюда новые, когда бэкендер расширит список)
+const GOAL_ICONS = ['target', 'car', 'laptop', 'home'];
 
 const SKELETON = `
   <div class="goals-page">
@@ -17,62 +21,28 @@ const SKELETON = `
       </label>
     </div>
     <form class="card goal-form" id="goal-form" hidden novalidate>
-      <h3 class="section-title">Новая цель</h3>
+      <h3 class="section-title" id="goal-form-title">Новая цель</h3>
       <div class="goal-form-grid">
         <div class="input-group"><label for="goal-title">Название</label><input id="goal-title" maxlength="100" required></div>
         <div class="input-group"><label for="goal-target">Нужная сумма, ₽</label><input id="goal-target" type="number" min="0.01" step="0.01" required></div>
-        <div class="input-group"><label for="goal-current">Уже накоплено, ₽</label><input id="goal-current" type="number" min="0" step="0.01" value="0"></div>
+        <div class="input-group" id="goal-current-group"><label for="goal-current">Уже накоплено, ₽</label><input id="goal-current" type="number" min="0" step="0.01" value="0"></div>
         <div class="input-group"><label for="goal-monthly">Ежемесячный взнос, ₽</label><input id="goal-monthly" type="number" min="0" step="0.01" value="0"></div>
         <div class="input-group"><label for="goal-deadline">Срок</label><input id="goal-deadline" type="date"></div>
       </div>
+      <fieldset class="icon-picker">
+        <legend>Иконка</legend>
+        <div class="icon-grid" id="goal-icons"></div>
+      </fieldset>
       <p class="page-status" id="goal-form-status" role="status"></p>
       <div class="editor-actions">
         <button class="btn-gray" id="goal-cancel" type="button">Отмена</button>
-        <button class="btn-primary" type="submit">Создать цель</button>
+        <button class="btn-primary" id="goal-submit" type="submit">Создать цель</button>
       </div>
     </form>
     <p class="page-status" id="goals-status" role="status"></p>
     <div class="goals-grid" id="goals-grid"></div>
   </div>
 `;
-
-const ICON_RULES = [
-  [/отпуск|путешеств|поездк|тур/i, 'send'],
-  [/ноутбук|компьютер|телефон|техник/i, 'laptop'],
-  [/авто|машин|шин/i, 'car'],
-  [/ипотек|квартир|дом|жиль/i, 'home'],
-  [/инвест|вложен|бизнес/i, 'trending-up'],
-  [/подушк|безопас|резерв/i, 'shield']
-];
-const goalIcon = (title) => (ICON_RULES.find(([pattern]) => pattern.test(title)) || [null, 'target'])[1];
-
-function plural(number, one, few, many) {
-  const mod100 = number % 100;
-  const mod10 = number % 10;
-  if (mod100 >= 11 && mod100 <= 14) return many;
-  if (mod10 === 1) return one;
-  if (mod10 >= 2 && mod10 <= 4) return few;
-  return many;
-}
-
-function monthsLeft(deadline) {
-  const [year, month, day] = deadline.split('-').map(Number);
-  const now = new Date();
-  let months = (year - now.getFullYear()) * 12 + (month - 1 - now.getMonth());
-  if (day < now.getDate()) months -= 1;
-  return months;
-}
-
-function goalNote(goal, done) {
-  if (done) return 'Цель достигнута';
-  if (Number(goal.monthly_payment) > 0) return `Ежемесячный взнос: ${money(goal.monthly_payment)}`;
-  if (goal.deadline) {
-    const left = monthsLeft(goal.deadline);
-    if (left < 0) return 'Срок истёк';
-    return `Осталось: ${left} ${plural(left, 'месяц', 'месяца', 'месяцев')}`;
-  }
-  return 'Срок не задан';
-}
 
 export function showGoals(container) {
   container.innerHTML = SKELETON;
@@ -81,23 +51,86 @@ export function showGoals(container) {
   const status = q('#goals-status');
   const form = q('#goal-form');
   const formStatus = q('#goal-form-status');
+  const submitButton = q('#goal-submit');
+  const iconGrid = q('#goal-icons');
   let goals = [];
+  let editingId = null; // null — форма создаёт новую цель
 
-  const isDone = (goal) => Number(goal.current_amount) >= Number(goal.target_amount);
+  for (const name of GOAL_ICONS) {
+    const option = el('label', 'icon-option');
+    const radio = document.createElement('input');
+    radio.type = 'radio';
+    radio.name = 'goal-icon';
+    radio.value = name;
+    radio.setAttribute('aria-label', name);
+    const face = el('span', 'icon-option-face');
+    face.append(icon(name, 20));
+    option.append(radio, face);
+    iconGrid.append(option);
+  }
 
   function setStatus(element, text, error = false) {
     element.textContent = text;
     element.dataset.error = String(error);
   }
 
+  function setRetry(element, action) {
+    const retry = el('button', 'card-retry', 'Повторить');
+    retry.type = 'button';
+    retry.addEventListener('click', action);
+    element.append(' ', retry);
+  }
+
+  function chooseIcon(name) {
+    for (const radio of iconGrid.querySelectorAll('input')) radio.checked = radio.value === name;
+  }
+
+  // --- Форма: создание и изменение ---
+  function openForm(goal = null) {
+    editingId = goal ? goal.id : null;
+    q('#goal-form-title').textContent = goal ? 'Изменение цели' : 'Новая цель';
+    submitButton.textContent = goal ? 'Сохранить' : 'Создать цель';
+    // накопленную сумму задаём только при создании — в PUT её передавать нельзя
+    q('#goal-current-group').hidden = Boolean(goal);
+    q('#goal-title').value = goal ? goal.title : '';
+    q('#goal-target').value = goal ? Number(goal.target_amount) : '';
+    q('#goal-current').value = 0;
+    q('#goal-monthly').value = goal ? Number(goal.monthly_payment) || 0 : 0;
+    q('#goal-deadline').value = goal?.deadline || '';
+    chooseIcon(goal && GOAL_ICONS.includes(goal.icon) ? goal.icon : 'target');
+    setStatus(formStatus, '');
+    form.hidden = false;
+    q('#goal-title').focus();
+  }
+
+  function closeForm() {
+    form.hidden = true;
+    editingId = null;
+    setStatus(formStatus, '');
+  }
+
+  // --- Карточка цели ---
   function card(goal) {
-    const done = isDone(goal);
+    const done = goal.is_achieved;
     const percent = done ? 100 : Math.min(99, Math.floor(goal.progress_percent));
     const node = el('article', 'goal-card');
+
     const head = el('div', 'goal-head');
     const badge = el('span', 'goal-icon');
-    badge.append(icon(goalIcon(goal.title), 20));
-    head.append(badge, el('h3', 'goal-title', goal.title));
+    badge.append(icon(hasIcon(goal.icon) ? goal.icon : 'target', 20));
+    const actions = el('div', 'goal-actions');
+    const edit = el('button', 'icon-btn');
+    edit.type = 'button';
+    edit.setAttribute('aria-label', `Изменить цель ${goal.title}`);
+    edit.append(icon('edit', 16));
+    edit.addEventListener('click', () => openForm(goal));
+    const remove = el('button', 'icon-btn');
+    remove.type = 'button';
+    remove.setAttribute('aria-label', `Удалить цель ${goal.title}`);
+    remove.append(icon('trash', 16));
+    remove.addEventListener('click', () => removeGoal(goal));
+    actions.append(edit, remove);
+    head.append(badge, el('h3', 'goal-title', goal.title), actions);
 
     const amounts = el('div', 'goal-amounts');
     amounts.append(
@@ -114,10 +147,21 @@ export function showGoals(container) {
     bar.style.width = `${percent}%`;
     track.append(bar);
 
-    const foot = el('div', 'goal-foot');
-    foot.append(el('span', 'goal-note', goalNote(goal, done)));
+    const meta = el('ul', 'goal-meta');
+    if (done) {
+      meta.append(el('li', 'reached', 'Цель достигнута'));
+    } else {
+      meta.append(el('li', '', `Осталось накопить ${money(goal.remaining_amount)}`));
+      if (goal.is_overdue) meta.append(el('li', 'overdue', 'Срок истёк'));
+      else if (goal.deadline) meta.append(el('li', '', `Срок: ${formatDate(goal.deadline)}`));
+      if (Number(goal.monthly_payment) > 0) meta.append(el('li', '', `План пользователя ${money(goal.monthly_payment)}/мес.`));
+      if (goal.recommended_monthly_payment !== null && goal.recommended_monthly_payment !== undefined) {
+        meta.append(el('li', '', `Рекомендуемый темп ${money(goal.recommended_monthly_payment)}/мес.`));
+      }
+    }
 
-    node.append(head, amounts, track, foot);
+    const foot = el('div', 'goal-foot');
+    node.append(head, amounts, track, meta, foot);
 
     if (!done) {
       const deposit = el('button', 'link-btn', 'Пополнить');
@@ -153,7 +197,9 @@ export function showGoals(container) {
           const updated = await depositToGoal(goal.id, value);
           goals = goals.map(item => (item.id === updated.id ? updated : item));
           render();
+          refreshNotifications(); // цель могла быть выполнена
         } catch (error) {
+          // при 409 бэкенд пишет причину в detail (например, не хватает денег на балансе)
           setStatus(message, error.message, true);
           submit.disabled = false;
         }
@@ -162,9 +208,24 @@ export function showGoals(container) {
     return node;
   }
 
+  async function removeGoal(goal) {
+    const confirmed = window.confirm(
+      `Удалить цель «${goal.title}»?\n\nНа баланс вернутся только внесённые взносы, с записью о списании. Начальная сумма, заданная при создании цели, не вернётся.`
+    );
+    if (!confirmed) return;
+    setStatus(status, 'Удаление…');
+    try {
+      await deleteGoal(goal.id);
+      await load();
+      refreshNotifications();
+    } catch (error) {
+      setStatus(status, error.message, true);
+    }
+  }
+
   function render() {
     const filter = q('#goal-filter').value;
-    const visible = goals.filter(goal => filter === 'all' || (filter === 'done') === isDone(goal));
+    const visible = goals.filter(goal => filter === 'all' || (filter === 'done') === goal.is_achieved);
     grid.replaceChildren(...visible.map(card));
     if (goals.length && visible.length === 0) setStatus(status, 'В этом разделе целей нет.');
     else if (goals.length) setStatus(status, '');
@@ -178,50 +239,53 @@ export function showGoals(container) {
       render();
     } catch (error) {
       setStatus(status, error.message, true);
-      const retry = el('button', 'card-retry', 'Повторить');
-      retry.type = 'button';
-      retry.addEventListener('click', load);
-      status.append(' ', retry);
+      setRetry(status, load);
     }
   }
 
   q('#goal-filter').addEventListener('change', render);
   q('#goal-add').addEventListener('click', () => {
-    form.hidden = !form.hidden;
-    if (!form.hidden) q('#goal-title').focus();
+    if (form.hidden || editingId !== null) openForm();
+    else closeForm();
   });
-  q('#goal-cancel').addEventListener('click', () => {
-    form.hidden = true;
-    form.reset();
-    setStatus(formStatus, '');
-  });
+  q('#goal-cancel').addEventListener('click', closeForm);
+
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
-    const submit = form.querySelector('[type="submit"]');
+    if (submitButton.disabled) return;
     const title = q('#goal-title').value.trim();
     const target = Number(q('#goal-target').value);
+    const monthly = Number(q('#goal-monthly').value) || 0;
+    const chosen = iconGrid.querySelector('input:checked');
     if (!title) return setStatus(formStatus, 'Введите название цели.', true);
     if (!(target > 0)) return setStatus(formStatus, 'Сумма цели должна быть больше нуля.', true);
+    if (monthly < 0) return setStatus(formStatus, 'Взнос не может быть отрицательным.', true);
 
-    submit.disabled = true;
+    const goal = {
+      title,
+      icon: chosen ? chosen.value : 'target',
+      target_amount: target,
+      monthly_payment: monthly,
+      deadline: q('#goal-deadline').value || null
+    };
+
+    submitButton.disabled = true;
     setStatus(formStatus, 'Сохранение…');
     try {
-      const created = await createGoal({
-        title,
-        target_amount: target,
-        current_amount: Number(q('#goal-current').value) || 0,
-        monthly_payment: Number(q('#goal-monthly').value) || 0,
-        deadline: q('#goal-deadline').value || null
-      });
-      goals.push(created);
-      form.reset();
-      form.hidden = true;
-      setStatus(formStatus, '');
+      if (editingId === null) {
+        const created = await createGoal({ ...goal, current_amount: Number(q('#goal-current').value) || 0 });
+        goals.push(created);
+      } else {
+        const updated = await updateGoal(editingId, goal); // в PUT всегда ровно пять полей
+        goals = goals.map(item => (item.id === updated.id ? updated : item));
+      }
+      closeForm();
       render();
+      refreshNotifications();
     } catch (error) {
       setStatus(formStatus, error.message, true);
     } finally {
-      submit.disabled = false;
+      submitButton.disabled = false;
     }
   });
 

@@ -1,9 +1,22 @@
-import { loadCategories, createCategory } from './api.js';
+import { loadCategories, createCategory, updateCategory, deleteCategory, addCategoryKeyword, deleteCategoryKeyword } from './api.js';
 import { icon, CATEGORY_ICONS } from './icons.js';
 import { el } from './dom.js';
 
 const DEFAULT_COLOR = '#194E9F';
 const safeColor = (color) => (/^#[0-9a-f]{6}$/i.test(color || '') ? color : DEFAULT_COLOR);
+
+const KEYWORD_TAKEN = 'Это слово уже занято: оно используется в одной из ваших категорий.';
+
+function keywordsCount(number) {
+  const mod100 = number % 100;
+  const mod10 = number % 10;
+  let form = 'ключевых слов';
+  if (mod100 < 11 || mod100 > 14) {
+    if (mod10 === 1) form = 'ключевое слово';
+    else if (mod10 >= 2 && mod10 <= 4) form = 'ключевых слова';
+  }
+  return `${number} ${form}`;
+}
 
 const SKELETON = `
   <div class="categories-page">
@@ -23,6 +36,7 @@ const SKELETON = `
       </section>
       <section>
         <h3 class="section-title" id="cat-edit-title"></h3>
+        <p class="page-hint" id="cat-editor-empty" hidden>Выберите категорию слева или добавьте новую.</p>
         <form class="card cat-editor" id="cat-editor" novalidate>
           <h4 class="editor-title">Настройки категории</h4>
           <div class="input-group">
@@ -47,10 +61,9 @@ const SKELETON = `
           <p class="page-hint" id="cat-keywords-hint"></p>
           <div class="chips" id="cat-chips"></div>
           <div class="keyword-add">
-            <input type="text" id="cat-keyword" placeholder="Добавить ключевое слово…" maxlength="40" autocomplete="off">
+            <input type="text" id="cat-keyword" placeholder="Добавить ключевое слово…" maxlength="80" autocomplete="off">
             <button class="btn-gray" id="cat-keyword-add" type="button">Добавить</button>
           </div>
-          <p class="page-hint">Ключевые слова пока задаются на сервере в коде и не сохраняются через API — здесь только макет.</p>
           <p class="page-status" id="cat-editor-status" role="status"></p>
           <div class="editor-actions">
             <button class="btn-gray" id="cat-cancel" type="button">Отмена</button>
@@ -70,19 +83,22 @@ export function showCategories(container) {
   const list = q('#cat-list');
   const listStatus = q('#cat-status');
   const form = q('#cat-editor');
+  const emptyHint = q('#cat-editor-empty');
   const nameInput = q('#cat-name');
   const colorInput = q('#cat-color');
   const limitInput = q('#cat-limit');
   const iconGrid = q('#cat-icons');
   const chips = q('#cat-chips');
   const keywordInput = q('#cat-keyword');
+  const keywordButton = q('#cat-keyword-add');
   const editorStatus = q('#cat-editor-status');
   const saveButton = q('#cat-save');
-  const keywordsByCategory = new Map();
 
   let categories = [];
-  let selectedId = null; // null — режим создания новой категории
-  let keywords = [];
+  let selectedId = null;   // null вместе с editorOpen — режим создания новой категории
+  let editorOpen = true;
+  let draftKeywords = [];  // слова новой категории, пока она не создана на сервере
+  let busy = false;        // идёт запрос на изменение категории или слова
 
   for (const name of CATEGORY_ICONS) {
     const option = el('label', 'icon-option');
@@ -98,22 +114,32 @@ export function showCategories(container) {
   }
 
   const selectedCategory = () => categories.find(item => item.id === selectedId) || null;
+  const wordsOf = (category) => category?.keywords || [];
 
   function setStatus(element, text, error = false) {
     element.textContent = text;
     element.dataset.error = String(error);
   }
 
+  function setBusy(value) {
+    busy = value;
+    saveButton.disabled = value;
+    keywordButton.disabled = value;
+  }
+
+  function replaceCategory(updated) {
+    categories = categories.map(item => (item.id === updated.id ? updated : item));
+  }
+
   function renderChips() {
-    chips.replaceChildren(...keywords.map((word, index) => {
+    const category = selectedCategory();
+    const words = category ? wordsOf(category) : draftKeywords;
+    chips.replaceChildren(...words.map((word) => {
       const chip = el('span', 'chip', word);
       const remove = el('button', 'chip-remove', '×');
       remove.type = 'button';
       remove.setAttribute('aria-label', `Удалить слово ${word}`);
-      remove.addEventListener('click', () => {
-        keywords.splice(index, 1);
-        renderChips();
-      });
+      remove.addEventListener('click', () => removeKeyword(word));
       chip.append(remove);
       return chip;
     }));
@@ -123,7 +149,7 @@ export function showCategories(container) {
     const query = q('#cat-search').value.trim().toLowerCase();
     const visible = categories.filter(item => item.name.toLowerCase().includes(query));
     list.replaceChildren(...visible.map(item => {
-      const row = el('li', `cat-row${item.id === selectedId ? ' active' : ''}`);
+      const row = el('li', `cat-row${item.id === selectedId && editorOpen ? ' active' : ''}`);
       const main = el('button', 'cat-row-main');
       const badge = el('span', 'cat-icon');
       const color = safeColor(item.color);
@@ -131,7 +157,7 @@ export function showCategories(container) {
       badge.style.background = `${color}1F`;
       badge.append(icon(item.icon, 18));
       main.type = 'button';
-      main.append(badge, el('span', 'cat-name', item.name));
+      main.append(badge, el('span', 'cat-name', item.name), el('span', 'cat-count', keywordsCount(wordsOf(item).length)));
       main.addEventListener('click', () => selectCategory(item.id));
 
       const edit = el('button', 'icon-btn');
@@ -144,9 +170,7 @@ export function showCategories(container) {
       remove.type = 'button';
       remove.setAttribute('aria-label', `Удалить категорию ${item.name}`);
       remove.append(icon('trash', 16));
-      remove.addEventListener('click', () => {
-        setStatus(listStatus, 'Удаление категорий пока недоступно: на бэкенде нет DELETE /categories/{id}.', true);
-      });
+      remove.addEventListener('click', () => removeCategory(item));
       row.append(main, edit, remove);
       return row;
     }));
@@ -156,6 +180,12 @@ export function showCategories(container) {
   }
 
   function fillEditor() {
+    form.hidden = !editorOpen;
+    emptyHint.hidden = editorOpen;
+    if (!editorOpen) {
+      q('#cat-edit-title').textContent = '';
+      return;
+    }
     const category = selectedCategory();
     q('#cat-edit-title').textContent = category ? `Редактирование: ${category.name}` : 'Новая категория';
     q('#cat-keywords-hint').textContent = `Транзакции с этими словами будут автоматически попадать в «${category ? category.name : 'новую категорию'}»`;
@@ -165,7 +195,6 @@ export function showCategories(container) {
     limitInput.value = category ? Number(category.monthly_limit) || 0 : 0;
     const iconName = category ? category.icon : 'tag';
     for (const radio of iconGrid.querySelectorAll('input')) radio.checked = radio.value === iconName;
-    keywords = category ? (keywordsByCategory.get(category.id) || []) : [];
     keywordInput.value = '';
     setStatus(editorStatus, '');
     renderChips();
@@ -173,27 +202,104 @@ export function showCategories(container) {
 
   function selectCategory(id) {
     selectedId = id;
+    editorOpen = true;
     setStatus(listStatus, '');
     renderList();
     fillEditor();
   }
 
-  function addKeyword() {
-    const word = keywordInput.value.trim().toLowerCase();
-    if (word && !keywords.includes(word)) keywords.push(word);
-    keywordInput.value = '';
-    renderChips();
-    keywordInput.focus();
+  // --- Ключевые слова ---
+  async function addKeyword() {
+    const word = keywordInput.value.trim();
+    if (!word || busy) return;
+    const category = selectedCategory();
+
+    if (!category) {
+      const lower = word.toLowerCase();
+      if (!draftKeywords.includes(lower)) draftKeywords.push(lower);
+      keywordInput.value = '';
+      renderChips();
+      keywordInput.focus();
+      return;
+    }
+
+    setBusy(true);
+    try {
+      const updated = await addCategoryKeyword(category.id, word);
+      replaceCategory(updated);
+      keywordInput.value = '';
+      setStatus(editorStatus, '');
+      renderList();
+      if (selectedId === updated.id) renderChips();
+    } catch (error) {
+      setStatus(editorStatus, error.status === 409 ? KEYWORD_TAKEN : error.message, true);
+    } finally {
+      setBusy(false);
+      keywordInput.focus();
+    }
+  }
+
+  async function removeKeyword(word) {
+    const category = selectedCategory();
+    if (!category) {
+      draftKeywords = draftKeywords.filter(item => item !== word);
+      renderChips();
+      return;
+    }
+    if (busy) return;
+
+    setBusy(true);
+    try {
+      const updated = await deleteCategoryKeyword(category.id, word);
+      replaceCategory(updated);
+      setStatus(editorStatus, '');
+      renderList();
+      if (selectedId === updated.id) renderChips();
+    } catch (error) {
+      setStatus(editorStatus, error.message, true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // --- Удаление категории ---
+  async function removeCategory(category) {
+    if (busy) return;
+    const confirmed = window.confirm(
+      `Удалить категорию «${category.name}»?\n\nОперации этой категории сохранятся с пометкой «Без категории».`
+    );
+    if (!confirmed) return;
+
+    setBusy(true);
+    setStatus(listStatus, 'Удаление…');
+    try {
+      await deleteCategory(category.id);
+      categories = categories.filter(item => item.id !== category.id);
+      if (selectedId === category.id) {
+        selectedId = null;
+        editorOpen = false;
+      }
+      renderList();
+      fillEditor();
+      setStatus(listStatus, 'Категория удалена. Её операции сохранены с пометкой «Без категории».');
+    } catch (error) {
+      setStatus(listStatus, error.message, true);
+    } finally {
+      setBusy(false);
+    }
   }
 
   q('#cat-search').addEventListener('input', renderList);
   q('#cat-add').addEventListener('click', () => {
     selectedId = null;
+    editorOpen = true;
+    draftKeywords = [];
+    setStatus(listStatus, '');
     renderList();
     fillEditor();
     nameInput.focus();
   });
-  q('#cat-keyword-add').addEventListener('click', addKeyword);
+  keywordButton.addEventListener('click', addKeyword);
   keywordInput.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
@@ -202,45 +308,90 @@ export function showCategories(container) {
   });
   q('#cat-cancel').addEventListener('click', () => {
     if (selectedId === null && categories.length) selectedId = categories[0].id;
+    editorOpen = true;
     renderList();
     fillEditor();
   });
 
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    if (saveButton.disabled) return;
+  // --- Сохранение ---
+  async function saveExisting(category) {
+    const name = nameInput.value.trim();
+    const limit = Number(limitInput.value);
+    if (!name) return setStatus(editorStatus, 'Введите название категории.', true);
+    if (!(limit >= 0)) return setStatus(editorStatus, 'Лимит не может быть отрицательным.', true);
 
-    if (selectedId !== null) {
-      keywordsByCategory.set(selectedId, [...keywords]);
-      setStatus(editorStatus, 'Изменение существующих категорий пока недоступно: на бэкенде нет PUT /categories/{id}.', true);
-      return;
+    // отправляем только то, что изменилось
+    const changes = {};
+    const chosen = iconGrid.querySelector('input:checked');
+    if (name !== category.name) changes.name = name;
+    if (chosen && chosen.value !== category.icon) changes.icon = chosen.value;
+    if (colorInput.value.toLowerCase() !== String(category.color).toLowerCase()) changes.color = colorInput.value;
+    if (limit !== Number(category.monthly_limit)) changes.monthly_limit = limit;
+    if (Object.keys(changes).length === 0) return setStatus(editorStatus, 'Изменений нет.');
+
+    setBusy(true);
+    setStatus(editorStatus, 'Сохранение…');
+    try {
+      const updated = await updateCategory(category.id, changes);
+      replaceCategory(updated);
+      renderList();
+      fillEditor();
+      setStatus(editorStatus, 'Изменения сохранены.');
+    } catch (error) {
+      setStatus(editorStatus, error.message, true);
+    } finally {
+      setBusy(false);
     }
+  }
 
+  async function saveNew() {
     const name = nameInput.value.trim();
     const limit = Number(limitInput.value);
     if (!name) return setStatus(editorStatus, 'Введите название категории.', true);
     if (!(limit >= 0)) return setStatus(editorStatus, 'Лимит не может быть отрицательным.', true);
 
     const chosen = iconGrid.querySelector('input:checked');
-    saveButton.disabled = true;
+    setBusy(true);
     setStatus(editorStatus, 'Сохранение…');
     try {
-      const created = await createCategory({
+      let created = await createCategory({
         name,
         type: 'expense',
         icon: chosen ? chosen.value : 'tag',
         color: colorInput.value,
         monthly_limit: limit
       });
-      keywordsByCategory.set(created.id, [...keywords]);
+      // слова добавляем по id созданной категории
+      const rejected = [];
+      for (const word of draftKeywords) {
+        try {
+          created = await addCategoryKeyword(created.id, word);
+        } catch {
+          rejected.push(word);
+        }
+      }
+      draftKeywords = [];
       categories.push(created);
       selectCategory(created.id);
-      setStatus(editorStatus, 'Категория добавлена.');
+      setStatus(
+        editorStatus,
+        rejected.length
+          ? `Категория добавлена, но эти слова не добавлены (уже заняты): ${rejected.join(', ')}.`
+          : 'Категория добавлена.',
+        rejected.length > 0
+      );
     } catch (error) {
       setStatus(editorStatus, error.message, true);
     } finally {
-      saveButton.disabled = false;
+      setBusy(false);
     }
+  }
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (busy) return;
+    const category = selectedCategory();
+    return category ? saveExisting(category) : saveNew();
   });
 
   async function load() {

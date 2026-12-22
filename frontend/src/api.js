@@ -17,13 +17,14 @@ function handleUnauthorized() {
   window.dispatchEvent(new Event('auth-expired'));
 }
 
-// Функция для получения сводки (карточки сверху)
-export async function loadDashboardStats() {
+// Функция для получения сводки (карточки сверху). month — "ГГГГ-ММ", без него сервер вернёт текущий месяц
+export async function loadDashboardStats(month) {
   const token = localStorage.getItem('access_token');
   if (!token) return null;
 
   try {
-    const response = await fetch(`${API_URL}/transactions/summary`, {
+    const query = month ? `?month=${encodeURIComponent(month)}` : '';
+    const response = await fetch(`${API_URL}/transactions/summary${query}`, {
       headers: { 'Authorization': `Bearer ${token}` }
     });
     if (response.status === 401) { handleUnauthorized(); return null; }
@@ -112,9 +113,17 @@ export async function saveSettings(settings) {
   return data;
 }
 
+// Ошибка запроса с HTTP-статусом (например, 409 — слово уже занято)
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
 async function operationsRequest(path, options = {}) {
   const token = localStorage.getItem('access_token');
-  if (!token) throw new Error('Войди в аккаунт, чтобы продолжить.');
+  if (!token) throw new ApiError('Войди в аккаунт, чтобы продолжить.', 401);
 
   let response;
   try {
@@ -123,16 +132,22 @@ async function operationsRequest(path, options = {}) {
       headers: { Authorization: `Bearer ${token}`, ...options.headers }
     });
   } catch {
-    throw new Error('Не удалось связаться с сервером. Попробуй ещё раз.');
+    throw new ApiError('Не удалось связаться с сервером. Попробуй ещё раз.', 0);
   }
 
   if (response.status === 401) {
     handleUnauthorized();
-    throw new Error('Сессия закончилась. Войди в аккаунт снова.');
+    throw new ApiError('Сессия закончилась. Войди в аккаунт снова.', 401);
   }
-  const data = await response.json();
+  // 204 No Content (удаление категории, «Прочитать все») — тела нет
+  if (response.status === 204) return null;
+
+  const data = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(typeof data.detail === 'string' ? data.detail : 'Проверь данные и попробуй ещё раз.');
+    throw new ApiError(
+      typeof data?.detail === 'string' ? data.detail : 'Проверь данные и попробуй ещё раз.',
+      response.status
+    );
   }
   return data;
 }
@@ -210,4 +225,62 @@ export function depositToGoal(goalId, amount) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ amount })
   });
+}
+
+// Категории: изменить поля (отправляем только изменённые) и удалить
+export function updateCategory(categoryId, changes) {
+  return operationsRequest(`/categories/${categoryId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes)
+  });
+}
+
+export function deleteCategory(categoryId) {
+  return operationsRequest(`/categories/${categoryId}`, { method: 'DELETE' });
+}
+
+// Ключевые слова: сервер возвращает категорию целиком, актуальный список лежит в поле keywords
+export function addCategoryKeyword(categoryId, word) {
+  return operationsRequest(`/categories/${categoryId}/keywords`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ word })
+  });
+}
+
+export function deleteCategoryKeyword(categoryId, word) {
+  const query = new URLSearchParams({ word });
+  return operationsRequest(`/categories/${categoryId}/keywords?${query}`, { method: 'DELETE' });
+}
+
+// Уведомления
+export function loadNotifications() {
+  return operationsRequest('/notifications');
+}
+
+export function markNotificationRead(notificationId) {
+  return operationsRequest(`/notifications/${notificationId}/read`, { method: 'POST' });
+}
+
+export function markAllNotificationsRead() {
+  return operationsRequest('/notifications/read-all', { method: 'POST' });
+}
+
+// Достижения и уровень пользователя
+export function loadAchievements() {
+  return operationsRequest('/achievements');
+}
+
+// Цели: изменить (PUT, все пять полей) и удалить
+export function updateGoal(goalId, goal) {
+  return operationsRequest(`/goals/${goalId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(goal)
+  });
+}
+
+export function deleteGoal(goalId) {
+  return operationsRequest(`/goals/${goalId}`, { method: 'DELETE' });
 }

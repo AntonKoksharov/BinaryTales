@@ -1,4 +1,4 @@
-import { loadDashboardStats, loadDashboardAnalytics, loginUser, registerUser, getMe, saveSettings } from './api.js';
+import { loadDashboardStats, loadDashboardAnalytics, loginUser, registerUser, getMe } from './api.js';
 import { currentMonth, monthLabel, money } from './format.js';
 import { destroyDashboardCharts, renderDashboard, showDashboardError, showDashboardLoading } from './dashboard.js';
 import { showOperations } from './operations.js';
@@ -7,6 +7,11 @@ import { showGoals } from './goals.js';
 import { showAchievements } from './achievements.js';
 import { showKnowledge } from './knowledge.js';
 import { initNotifications, refreshNotifications } from './notifications.js';
+import { showImports } from './imports.js';
+import { showSettings } from './settings.js';
+import { validateRegistration } from './validation.js';
+import { takePending } from './navigation.js';
+import { formatDate } from './format.js';
 
 // Заголовок страницы в шапке: на дашборде — приветствие, на остальных — название раздела
 const PAGE_TITLES = {
@@ -82,6 +87,10 @@ menuItems.forEach(item => {
       updateUserProfile();
     } else if (pageName === 'operations') {
       showOperations(pageContent, updateDashboard);
+    } else if (pageName === 'import') {
+      showImports(pageContent, updateDashboard);
+    } else if (pageName === 'analytics') {
+      showAnalyticsStub(pageContent);
     } else if (pageName === 'categories') {
       showCategories(pageContent);
     } else if (pageName === 'goals') {
@@ -91,111 +100,7 @@ menuItems.forEach(item => {
     } else if (pageName === 'knowledge') {
       showKnowledge(pageContent);
     } else if (pageName === 'settings') {
-      pageContent.innerHTML = `
-        <div class="settings-header">
-          <p>Персональные настройки. Управляйте своим профилем, безопасностью и уведомлениями</p>
-        </div>
-
-        <form id="settings-form" novalidate>
-        <fieldset class="settings-fields" disabled>
-        <div class="settings-card">
-          <h3>Профиль</h3>
-          <div class="profile-grid">
-            <div class="avatar-upload">
-              <div class="avatar-large"></div>
-              <span>Изменить фото</span>
-            </div>
-            <div class="profile-inputs">
-              <div class="input-group">
-                <label for="set-fullname">Имя пользователя</label>
-                <input type="text" id="set-fullname" name="full_name" maxlength="100" placeholder="Введите ваше имя">
-              </div>
-              <div class="input-group">
-                <label for="set-email">Email</label>
-                <input type="email" id="set-email" name="username" maxlength="50" placeholder="example@mail.ru">
-              </div>
-              <div class="input-group">
-                <label for="set-phone">Номер телефона</label>
-                <input type="tel" id="set-phone" name="phone" maxlength="30" placeholder="+7 (___) ___-__-__">
-              </div>
-              <div class="input-group">
-                <label for="set-password">Текущий пароль</label>
-                <input type="password" id="set-password" name="current_password" autocomplete="current-password" placeholder="Нужен при смене email">
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="settings-row">
-          <div class="settings-card">
-            <h3>Предпочтения</h3>
-            <div class="input-group">
-              <label for="set-currency">Основная валюта</label>
-              <select id="set-currency" name="currency"><option value="RUB">Рубль (₽)</option></select>
-            </div>
-            <div class="input-group">
-              <label for="set-language">Язык интерфейса</label>
-              <select id="set-language" name="language"><option value="ru">Русский</option></select>
-            </div>
-            <div class="input-group">
-              <label for="set-theme">Тема оформления</label>
-              <select id="set-theme" name="theme">
-                <option value="light">Светлая</option><option value="dark">Темная</option><option value="system">Системная</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="settings-card">
-            <h3>Настройки уведомлений</h3>
-            <div class="toggle-row">
-              <span>Получать еженедельный отчет</span>
-              <label class="toggle-switch"><input type="checkbox" name="weekly_report" aria-label="Получать еженедельный отчет"><span class="slider"></span></label>
-            </div>
-            <div class="toggle-row">
-              <span>Оповещения о превышении лимитов</span>
-              <label class="toggle-switch"><input type="checkbox" name="limit_alerts" aria-label="Оповещения о превышении лимитов"><span class="slider"></span></label>
-            </div>
-            <div class="toggle-row">
-              <span>Советы от ИИ-ассистента</span>
-              <label class="toggle-switch"><input type="checkbox" name="ai_tips" aria-label="Советы от ИИ-ассистента"><span class="slider"></span></label>
-            </div>
-            <div class="toggle-row">
-              <span>Push-уведомления на телефон</span>
-              <label class="toggle-switch"><input type="checkbox" name="push_notifications" aria-label="Push-уведомления на телефон"><span class="slider"></span></label>
-            </div>
-          </div>
-        </div>
-
-        <div class="settings-card">
-          <h3>Безопасность и интеграции</h3>
-          <div class="security-actions">
-            <button type="button" class="btn-outline">Изменить пароль</button>
-            <button type="button" class="btn-outline">Подключенные банковские карты</button>
-          </div>
-          
-          <div class="danger-zone">
-            <p>Удаление аккаунта приведет к безвозвратному удалению всех ваших данных.</p>
-            <button type="button" class="btn-danger" id="delete-account-btn">Удалить аккаунт</button>
-          </div>
-        </div>
-
-        <div class="settings-footer">
-          <button type="button" class="btn-outline" id="cancel-settings-btn">Отмена</button>
-          <button type="submit" class="btn-primary" id="save-settings-btn">Сохранить изменения</button>
-        </div>
-        </fieldset>
-        <p id="settings-status" class="settings-status" role="status"></p>
-        </form>
-      `;
-
-      loadSettingsForm(document.getElementById('settings-form'));
-
-      // 4. Обработчик удаления
-      document.getElementById('delete-account-btn').addEventListener('click', () => {
-        if (confirm('Вы уверены, что хотите навсегда удалить аккаунт?')) {
-          alert('Функция удаления в разработке.');
-        }
-      });
+      showSettings(pageContent, { onProfile: showUserProfile });
 
     } else {
       // Для всех остальных вкладок — старая заглушка
@@ -213,65 +118,32 @@ menuItems.forEach(item => {
   });
 });
 
-function fillSettingsForm(form, settings) {
-  for (const field of form.querySelectorAll('[name]')) {
-    if (field.type === 'checkbox') {
-      field.checked = settings[field.name];
-    } else {
-      field.value = settings[field.name] ?? '';
+// «Аналитика» пока без страницы. Если пришли из уведомления (например, недельный отчёт),
+// показываем его текст и период включительно
+function showAnalyticsStub(container) {
+  const focus = takePending('analytics');
+  const card = document.createElement('div');
+  card.className = 'card stub-card';
+
+  if (focus?.notification) {
+    const title = document.createElement('h3');
+    title.textContent = focus.notification.title;
+    const text = document.createElement('p');
+    text.textContent = focus.notification.text;
+    card.append(title, text);
+    if (focus.dateFrom && focus.dateTo) {
+      const period = document.createElement('p');
+      period.className = 'stub-period';
+      period.textContent = `Период: ${formatDate(focus.dateFrom)} — ${formatDate(focus.dateTo)} (включительно)`;
+      card.append(period);
     }
   }
-}
 
-async function loadSettingsForm(form) {
-  const fields = form.querySelector('fieldset');
-  const message = form.querySelector('#settings-status');
-  message.textContent = 'Загрузка настроек…';
-  let savedSettings = await getMe();
-  if (!savedSettings) {
-    message.textContent = 'Не удалось загрузить настройки. Проверь соединение и открой вкладку снова.';
-    message.dataset.error = 'true';
-    return;
-  }
-
-  fillSettingsForm(form, savedSettings);
-  fields.disabled = false;
-  message.textContent = '';
-
-  form.querySelector('#cancel-settings-btn').addEventListener('click', () => {
-    fillSettingsForm(form, savedSettings);
-    message.textContent = '';
-  });
-
-  form.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    if (fields.disabled) return;
-
-    const values = Object.fromEntries(new FormData(form));
-    for (const checkbox of form.querySelectorAll('input[type="checkbox"]')) {
-      values[checkbox.name] = checkbox.checked;
-    }
-    if (values.username === savedSettings.username || !values.current_password) {
-      delete values.current_password;
-    }
-
-    fields.disabled = true;
-    message.dataset.error = 'false';
-    message.textContent = 'Сохранение…';
-    try {
-      savedSettings = await saveSettings(values);
-      fillSettingsForm(form, savedSettings);
-      showUserProfile(savedSettings);
-      message.textContent = 'Настройки сохранены.';
-    } catch (error) {
-      message.dataset.error = 'true';
-      message.textContent = error instanceof TypeError
-        ? 'Не удалось связаться с сервером. Попробуй ещё раз.'
-        : error.message;
-    } finally {
-      fields.disabled = false;
-    }
-  });
+  const note = document.createElement('p');
+  note.className = 'stub-note';
+  note.textContent = 'Подробная аналитика скоро появится в этом разделе.';
+  card.append(note);
+  container.replaceChildren(card);
 }
 
 
@@ -353,11 +225,16 @@ if (!localStorage.getItem('access_token')) {
 }
 
 // Токен перестал приниматься сервером — возвращаем пользователя на страницу входа
-window.addEventListener('auth-expired', () => {
+window.addEventListener('auth-expired', (event) => {
   registerView.style.display = 'none';
   loginView.style.display = 'block';
-  document.getElementById('login-error').textContent = 'Сессия истекла. Войдите снова.';
+  document.getElementById('login-error').textContent = event.detail?.message || 'Сессия истекла. Войдите снова.';
   authModal.style.display = 'flex';
+  // не оставляем на экране данные прежнего пользователя
+  userGreeting = '';
+  renderTitle();
+  const emailSpan = document.querySelector('.user-profile span');
+  if (emailSpan) emailSpan.textContent = '';
 });
 
 // Переключение между окнами (Вход <-> Регистрация)
@@ -403,15 +280,17 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
 // --- Обработка РЕГИСТРАЦИИ ---
 document.getElementById('register-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  
-  const username = document.getElementById('reg-username').value;
-  const password = document.getElementById('reg-password').value;
+
+  const fullName = document.getElementById('reg-name').value.trim();
+  const username = document.getElementById('reg-username').value.trim();
+  const password = document.getElementById('reg-password').value; // пароль не обрезаем
   const confirmPassword = document.getElementById('reg-password-confirm').value;
   const btn = document.getElementById('register-btn');
   const errorMsg = document.getElementById('register-error');
 
-  if (password !== confirmPassword) {
-    errorMsg.textContent = 'Пароли не совпадают!';
+  const problem = validateRegistration({ fullName, username, password, confirm: confirmPassword });
+  if (problem) {
+    errorMsg.textContent = problem;
     return;
   }
 
@@ -420,10 +299,10 @@ document.getElementById('register-form').addEventListener('submit', async (e) =>
   errorMsg.textContent = '';
 
   try {
-    await registerUser(username, password, username);
+    await registerUser(username, password, fullName);
     await loginUser(username, password);
     authModal.style.display = 'none';
-    updateDashboard(); 
+    updateDashboard();
     updateUserProfile();
   } catch (error) {
     errorMsg.textContent = error.message;
@@ -453,14 +332,26 @@ async function updateUserProfile() {
   }
 }
 
+// Имя для приветствия: первое слово full_name. Если имени нет или в старом профиле там email — просто «Привет!»
+function greetingName(user) {
+  const name = (user.full_name || '').trim();
+  if (!name || name.toLowerCase() === (user.username || '').toLowerCase()) return '';
+  return name.split(/\s+/)[0];
+}
+
+function applyTheme(theme) {
+  const dark = theme === 'dark' || (theme === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+  document.body.classList.toggle('dark-theme', Boolean(dark));
+}
+
 function showUserProfile(user) {
   const emailSpan = document.querySelector('.user-profile span');
   if (emailSpan) emailSpan.textContent = user.username;
 
-  const displayName = user.full_name ? user.full_name.split(' ')[0] : user.username.split('@')[0];
-  const capitalized = displayName.charAt(0).toUpperCase() + displayName.slice(1);
-  userGreeting = `Привет, ${capitalized}!`;
+  const name = greetingName(user);
+  userGreeting = name ? `Привет, ${name}!` : 'Привет!';
   renderTitle();
+  if (user.theme) applyTheme(user.theme);
 }
 
 initNotifications();

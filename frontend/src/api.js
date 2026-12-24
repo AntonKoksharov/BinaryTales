@@ -36,6 +36,20 @@ export async function loadDashboardStats(month) {
   }
 }
 
+// Текст ошибки из ответа сервера: detail бывает строкой или списком ошибок валидации (422)
+function errorText(data, fallback) {
+  const detail = data?.detail;
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    const text = detail
+      .map(item => String(item.msg || '').replace(/^Value error,\s*/i, ''))
+      .filter(Boolean)
+      .join(' ');
+    if (text) return text;
+  }
+  return fallback;
+}
+
 // Функция для входа
 export async function loginUser(username, password) {
   const response = await fetchApi(`${API_URL}/auth/login`, {
@@ -44,10 +58,10 @@ export async function loginUser(username, password) {
     body: JSON.stringify({ username, password })
   });
 
-  const data = await response.json();
+  const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    throw new Error(data.detail || 'Ошибка входа');
+    throw new Error(errorText(data, 'Неверный email или пароль.'));
   }
 
   // Сохраняем токен
@@ -63,10 +77,10 @@ export async function registerUser(username, password, full_name) {
     body: JSON.stringify({ username, password, full_name })
   });
 
-  const data = await response.json();
+  const data = await response.json().catch(() => null);
 
   if (!response.ok) {
-    throw new Error(data.detail || 'Ошибка регистрации');
+    throw new Error(errorText(data, 'Не удалось зарегистрироваться. Попробуйте ещё раз.'));
   }
 
   return data; 
@@ -90,27 +104,13 @@ export async function getMe() {
   }
 }
 
-export async function saveSettings(settings) {
-  const token = localStorage.getItem('access_token');
-  const response = await fetchApi(`${API_URL}/auth/me`, {
+// Сохранение профиля и настроек. Ответ — обновлённый профиль
+export function saveSettings(settings) {
+  return operationsRequest('/auth/me', {
     method: 'PUT',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Content-Type': 'application/json'
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(settings)
   });
-
-  if (response.status === 401) {
-    handleUnauthorized();
-    throw new Error('Войди в аккаунт снова, чтобы сохранить настройки.');
-  }
-
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(typeof data.detail === 'string' ? data.detail : 'Проверь данные и попробуй ещё раз.');
-  }
-  return data;
 }
 
 // Ошибка запроса с HTTP-статусом (например, 409 — слово уже занято)
@@ -144,8 +144,12 @@ async function operationsRequest(path, options = {}) {
 
   const data = await response.json().catch(() => null);
   if (!response.ok) {
+    // Старая версия бэкенда на неизвестный метод отвечает «Not Found» / «Method Not Allowed»
+    const unsupported = response.status === 405 || (response.status === 404 && data?.detail === 'Not Found');
     throw new ApiError(
-      typeof data?.detail === 'string' ? data.detail : 'Проверь данные и попробуй ещё раз.',
+      unsupported
+        ? 'Сервер не поддерживает это действие: нужна обновлённая версия бэкенда.'
+        : errorText(data, 'Не удалось выполнить запрос. Попробуйте ещё раз.'),
       response.status
     );
   }
@@ -283,4 +287,68 @@ export function updateGoal(goalId, goal) {
 
 export function deleteGoal(goalId) {
   return operationsRequest(`/goals/${goalId}`, { method: 'DELETE' });
+}
+
+// Смена пароля: сервер выдаёт новый токен, старый перестаёт работать — сохраняем новый сразу
+export async function changePassword(currentPassword, newPassword) {
+  const data = await operationsRequest('/auth/password', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword })
+  });
+  if (data?.access_token) localStorage.setItem('access_token', data.access_token);
+  return data;
+}
+
+// Удаление аккаунта: пароль передаётся в теле DELETE
+export function deleteAccount(currentPassword) {
+  return operationsRequest('/auth/me', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ current_password: currentPassword })
+  });
+}
+
+// Импорт выписок. Файл отправляем через FormData, Content-Type браузер выставит сам
+export function previewImport(file, unsignedAsExpense = false) {
+  const body = new FormData();
+  body.append('file', file);
+  const query = unsignedAsExpense ? '?unsigned_as_expense=true' : '';
+  return operationsRequest(`/imports/preview${query}`, { method: 'POST', body });
+}
+
+export function confirmImport(importId, excludeLines = []) {
+  return operationsRequest(`/imports/${importId}/confirm`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(excludeLines.length ? { exclude_lines: excludeLines } : {})
+  });
+}
+
+export function loadImports() {
+  return operationsRequest('/imports');
+}
+
+export function cancelImport(importId) {
+  return operationsRequest(`/imports/${importId}`, { method: 'DELETE' });
+}
+
+// База знаний
+export function loadArticles({ category = 'all', q = '', saved = false } = {}) {
+  const query = new URLSearchParams({ category });
+  if (q) query.set('q', q);
+  if (saved) query.set('saved', 'true');
+  return operationsRequest(`/articles?${query}`);
+}
+
+export function loadArticle(articleId) {
+  return operationsRequest(`/articles/${articleId}`);
+}
+
+export function markArticleRead(articleId) {
+  return operationsRequest(`/articles/${articleId}/read`, { method: 'POST' });
+}
+
+export function setArticleBookmark(articleId, saved) {
+  return operationsRequest(`/articles/${articleId}/bookmark`, { method: saved ? 'PUT' : 'DELETE' });
 }

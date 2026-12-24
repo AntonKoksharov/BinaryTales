@@ -1,5 +1,8 @@
-const rub = new Intl.NumberFormat('ru-RU', {
-  style: 'currency', currency: 'RUB', minimumFractionDigits: 0, maximumFractionDigits: 2
+const rubWhole = new Intl.NumberFormat('ru-RU', {
+  style: 'currency', currency: 'RUB', minimumFractionDigits: 0, maximumFractionDigits: 0
+});
+const rubCents = new Intl.NumberFormat('ru-RU', {
+  style: 'currency', currency: 'RUB', minimumFractionDigits: 2, maximumFractionDigits: 2
 });
 const percent = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
 const compact = new Intl.NumberFormat('ru-RU', { notation: 'compact', maximumFractionDigits: 1 });
@@ -8,7 +11,11 @@ const longDay = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long'
 const monthName = new Intl.DateTimeFormat('ru-RU', { month: 'long' });
 
 // Суммы с бэкенда приходят строками ("1250.50")
-export const money = (value) => rub.format(Number(value) || 0);
+// Копейки показываем, когда они есть: 5 000 ₽ и 1 320,50 ₽
+export const money = (value) => {
+  const amount = Number(value) || 0;
+  return Math.round(amount * 100) % 100 === 0 ? rubWhole.format(amount) : rubCents.format(amount);
+};
 export const percentText = (value) => `${percent.format(Number(value) || 0)}%`;
 export const compactNumber = (value) => compact.format(Number(value) || 0);
 

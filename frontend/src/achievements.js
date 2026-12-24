@@ -2,6 +2,7 @@ import { loadAchievements } from './api.js';
 import { refreshNotifications } from './notifications.js';
 import { icon, iconMarkup, hasIcon } from './icons.js';
 import { el } from './dom.js';
+import { takePending } from './navigation.js';
 
 const TABS = [
   ['all', 'Все'],
@@ -68,6 +69,7 @@ function gauge(level, score, max) {
 
 function card(item) {
   const node = el('article', `ach-card ${item.state}`);
+  node.dataset.id = item.id;
   const body = el('div', 'ach-body');
   body.append(el('strong', 'ach-title', item.title), el('p', 'ach-text', item.description));
 
@@ -133,6 +135,7 @@ export function showAchievements(container) {
   const grid = el('div', 'ach-grid');
   let active = 'all';
   let items = [];
+  const focus = takePending('achievements'); // id награды из уведомления
 
   function setStatus(text, error = false) {
     status.textContent = text;
@@ -171,6 +174,14 @@ export function showAchievements(container) {
       healthSlot.replaceChildren(healthCard(data));
       renderGrid();
       if (!items.length) setStatus('Достижений пока нет.');
+      if (focus?.id != null) {
+        const card = grid.querySelector(`[data-id="${focus.id}"]`);
+        if (card) {
+          card.classList.add('is-highlighted');
+          card.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          setTimeout(() => card.classList.remove('is-highlighted'), 5000);
+        }
+      }
       refreshNotifications(); // за новое достижение приходит уведомление
     } catch (error) {
       setStatus(error.message, true);

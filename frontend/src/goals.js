@@ -148,12 +148,14 @@ export function showGoals(container) {
     track.append(bar);
 
     const meta = el('ul', 'goal-meta');
+    const deadlineText = goal.deadline ? `Срок до ${formatDate(goal.deadline)}` : 'Без срока';
     if (done) {
       meta.append(el('li', 'reached', 'Цель достигнута'));
+      meta.append(el('li', '', deadlineText));
     } else {
       meta.append(el('li', '', `Осталось накопить ${money(goal.remaining_amount)}`));
+      meta.append(el('li', '', deadlineText));
       if (goal.is_overdue) meta.append(el('li', 'overdue', 'Срок истёк'));
-      else if (goal.deadline) meta.append(el('li', '', `Срок: ${formatDate(goal.deadline)}`));
       if (Number(goal.monthly_payment) > 0) meta.append(el('li', '', `План пользователя ${money(goal.monthly_payment)}/мес.`));
       if (goal.recommended_monthly_payment !== null && goal.recommended_monthly_payment !== undefined) {
         meta.append(el('li', '', `Рекомендуемый темп ${money(goal.recommended_monthly_payment)}/мес.`));

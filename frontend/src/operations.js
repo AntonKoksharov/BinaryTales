@@ -1,7 +1,8 @@
 import { createOperation, loadCategories, loadOperations, updateOperationCategory } from './api.js';
+import { money } from './format.js';
+import { takePending } from './navigation.js';
 
 const pageSize = 25;
-const currency = new Intl.NumberFormat('ru-RU', { style: 'currency', currency: 'RUB' });
 const dateFormat = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'medium', timeZone: 'UTC' });
 
 function today() {
@@ -73,7 +74,8 @@ function operationRow(operation, categories) {
   details.className = 'operation-details';
   showCategory(operation.category);
   amount.className = `operation-amount ${operation.type}`;
-  amount.textContent = `${isIncome ? '+' : '−'}${currency.format(operation.amount)}`;
+  amount.textContent = `${isIncome ? '+' : '−'}${money(operation.amount)}`;
+  row.dataset.id = operation.id;
   row.append(name, amount, details);
   if (categories) row.append(categoryEditor(operation, categories, showCategory));
   return row;
@@ -94,6 +96,22 @@ export function showOperations(container, refreshDashboard) {
   let categories = null;
   let nextOffset = 0;
   let historyRequest = 0;
+  // Переход из уведомления: id операции, которую нужно найти и подсветить
+  const focus = takePending('operations');
+  let focusId = focus?.id ?? null;
+  const size = focusId === null ? pageSize : 100;
+
+  // Операции приходят постранично — если записи нет на загруженной странице, берём следующую
+  function highlightOperation() {
+    if (focusId === null) return false;
+    const row = list.querySelector(`[data-id="${focusId}"]`);
+    if (!row) return false;
+    focusId = null;
+    row.classList.add('is-highlighted');
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    setTimeout(() => row.classList.remove('is-highlighted'), 5000);
+    return true;
+  }
 
   function fillCategories() {
     fillCategoryOptions(category, categories, type.value, type.value === 'expense');
@@ -110,15 +128,20 @@ export function showOperations(container, refreshDashboard) {
     more.disabled = true;
 
     try {
-      const operations = await loadOperations(pageSize + 1, nextOffset);
+      const operations = await loadOperations(size + 1, nextOffset);
       if (request !== historyRequest) return;
 
-      const page = operations.slice(0, pageSize);
+      const page = operations.slice(0, size);
       list.append(...page.map(operation => operationRow(operation, categories)));
       nextOffset += page.length;
       historyStatus.textContent = nextOffset === 0 ? 'Операций пока нет.' : '';
       more.textContent = 'Показать ещё';
-      more.hidden = operations.length <= pageSize;
+      more.hidden = operations.length <= size;
+      if (focusId !== null && !highlightOperation()) {
+        if (!more.hidden) return loadHistory();
+        historyStatus.textContent = 'Операция из уведомления не найдена: возможно, она уже удалена.';
+        focusId = null;
+      }
     } catch (error) {
       if (request !== historyRequest) return;
       historyStatus.dataset.error = 'true';

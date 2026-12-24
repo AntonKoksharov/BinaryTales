@@ -1,6 +1,7 @@
 import { loadCategories, createCategory, updateCategory, deleteCategory, addCategoryKeyword, deleteCategoryKeyword } from './api.js';
 import { icon, CATEGORY_ICONS } from './icons.js';
 import { el } from './dom.js';
+import { takePending } from './navigation.js';
 
 const DEFAULT_COLOR = '#194E9F';
 const safeColor = (color) => (/^#[0-9a-f]{6}$/i.test(color || '') ? color : DEFAULT_COLOR);
@@ -60,6 +61,7 @@ const SKELETON = `
           <h4 class="editor-title">Ключевые слова для автоматического распознавания</h4>
           <p class="page-hint" id="cat-keywords-hint"></p>
           <div class="chips" id="cat-chips"></div>
+          <p class="page-hint">Слова добавляются и удаляются сразу, без кнопки «Сохранить»; «Отмена» их не откатывает.</p>
           <div class="keyword-add">
             <input type="text" id="cat-keyword" placeholder="Добавить ключевое слово…" maxlength="80" autocomplete="off">
             <button class="btn-gray" id="cat-keyword-add" type="button">Добавить</button>
@@ -99,6 +101,7 @@ export function showCategories(container) {
   let editorOpen = true;
   let draftKeywords = [];  // слова новой категории, пока она не создана на сервере
   let busy = false;        // идёт запрос на изменение категории или слова
+  const focus = takePending('categories'); // переход из уведомления о лимите
 
   for (const name of CATEGORY_ICONS) {
     const option = el('label', 'icon-option');
@@ -318,9 +321,10 @@ export function showCategories(container) {
     const name = nameInput.value.trim();
     const limit = Number(limitInput.value);
     if (!name) return setStatus(editorStatus, 'Введите название категории.', true);
-    if (!(limit >= 0)) return setStatus(editorStatus, 'Лимит не может быть отрицательным.', true);
+    if (!(limit >= 0) || Math.round(limit * 100) / 100 !== limit) {
+      return setStatus(editorStatus, 'Лимит — неотрицательное число, не больше двух знаков после запятой.', true);
+    }
 
-    // отправляем только то, что изменилось
     const changes = {};
     const chosen = iconGrid.querySelector('input:checked');
     if (name !== category.name) changes.name = name;
@@ -348,7 +352,9 @@ export function showCategories(container) {
     const name = nameInput.value.trim();
     const limit = Number(limitInput.value);
     if (!name) return setStatus(editorStatus, 'Введите название категории.', true);
-    if (!(limit >= 0)) return setStatus(editorStatus, 'Лимит не может быть отрицательным.', true);
+    if (!(limit >= 0) || Math.round(limit * 100) / 100 !== limit) {
+      return setStatus(editorStatus, 'Лимит — неотрицательное число, не больше двух знаков после запятой.', true);
+    }
 
     const chosen = iconGrid.querySelector('input:checked');
     setBusy(true);
@@ -361,7 +367,6 @@ export function showCategories(container) {
         color: colorInput.value,
         monthly_limit: limit
       });
-      // слова добавляем по id созданной категории
       const rejected = [];
       for (const word of draftKeywords) {
         try {
@@ -400,8 +405,18 @@ export function showCategories(container) {
       categories = (await loadCategories()).filter(item => item.type === 'expense');
       setStatus(listStatus, categories.length ? '' : 'Категорий пока нет — добавьте первую.');
       selectedId = categories.length ? categories[0].id : null;
+      if (focus?.id != null && categories.some(item => item.id === focus.id)) selectedId = focus.id;
       renderList();
       fillEditor();
+      if (focus) {
+        const row = focus.id != null && selectedId === focus.id ? list.querySelector('.cat-row.active') : null;
+        if (row) {
+          row.classList.add('is-highlighted');
+          row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          setTimeout(() => row.classList.remove('is-highlighted'), 5000);
+        }
+        if (focus.notification) setStatus(listStatus, `${focus.notification.title}: ${focus.notification.text}`);
+      }
     } catch (error) {
       setStatus(listStatus, error.message, true);
       const retry = el('button', 'card-retry', 'Повторить');

@@ -1,6 +1,7 @@
 import { loadNotifications, markNotificationRead, markAllNotificationsRead } from './api.js';
 import { icon } from './icons.js';
 import { el } from './dom.js';
+import { setPending, clearPending } from './navigation.js';
 
 const TYPE_ICONS = {
   achievement: 'award',
@@ -105,6 +106,29 @@ async function markAllRead() {
   }
 }
 
+// Раздел по target.page; если target нет — по типу уведомления
+const TYPE_PAGES = { transaction: 'operations', limit: 'categories', achievement: 'achievements', report: 'analytics' };
+const KNOWN_PAGES = new Set(['operations', 'categories', 'achievements', 'analytics']);
+
+function openNotification(notification) {
+  const target = notification.target || {};
+  const page = KNOWN_PAGES.has(target.page) ? target.page : TYPE_PAGES[notification.type];
+  if (page) {
+    // id из target — это id операции, категории или награды, а не самого уведомления
+    setPending(page, {
+      id: target.id ?? null,
+      dateFrom: target.date_from ?? null,
+      dateTo: target.date_to ?? null,
+      notification
+    });
+    setOpen(false);
+    const menuItem = document.querySelector(`.menu-item[data-page="${page}"]`);
+    if (menuItem) menuItem.click();
+    else clearPending();
+  }
+  markRead(notification); // прочитанное тоже открывается, просто статус не меняется
+}
+
 function item(notification) {
   const row = el('li', `notif-item${notification.is_read ? '' : ' unread'}`);
   const badge = el('span', `notif-icon ${notification.type}`);
@@ -117,7 +141,7 @@ function item(notification) {
   );
   row.append(badge, body);
   if (!notification.is_read) row.append(el('span', 'notif-unread-dot'));
-  row.addEventListener('click', () => markRead(notification));
+  row.addEventListener('click', () => openNotification(notification));
   return row;
 }
 
@@ -139,7 +163,7 @@ function render() {
   const visible = filter === 'unread' ? unread : notifications;
   list.replaceChildren(...visible.map(item));
   if (visible.length === 0) {
-    list.append(el('li', 'notif-empty', filter === 'unread' ? 'Непрочитанных уведомлений нет.' : 'Уведомлений пока нет.'));
+    list.append(el('li', 'notif-empty', filter === 'unread' ? 'Непрочитанных уведомлений нет.' : 'Уведомлений нет.'));
   }
 }
 
